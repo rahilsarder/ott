@@ -5,6 +5,7 @@ import com.ott.tv.data.model.AuthUser
 import com.ott.tv.data.model.DevicePollRequest
 import com.ott.tv.data.model.DevicePollResponse
 import com.ott.tv.data.model.DeviceStartResponse
+import com.ott.tv.data.model.HomeResponse
 import com.ott.tv.data.model.Profile
 import com.ott.tv.data.model.RefreshRequest
 import retrofit2.http.Body
@@ -34,4 +35,7 @@ interface ApiService {
 
     @POST("profiles/{id}/select")
     suspend fun selectProfile(@Path("id") id: String): AuthResponse
+
+    @GET("home")
+    suspend fun home(): HomeResponse
 }
