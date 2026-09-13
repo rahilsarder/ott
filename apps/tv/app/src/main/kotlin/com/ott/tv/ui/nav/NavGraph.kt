@@ -1,6 +1,7 @@
 package com.ott.tv.ui.nav
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -15,10 +16,8 @@ import com.ott.tv.ui.theme.Bone
 import com.ott.tv.ui.theme.Night
 
 /**
- * Root routing composable. A plain state-conditional rather than a real NavHost —
- * there are only two destinations in M1 (device-pairing sign-in, profile picker).
- * This is the natural place to grow into a NavHost with a real back stack once M2
- * adds Home/Title Detail/Player, without changing how MainActivity calls it.
+ * Root gate. Selecting a profile needs no navigation call — SessionRepository
+ * updates SessionState.profile and this recomposes straight into MainScaffold.
  */
 @Composable
 fun OttNavGraph(rootViewModel: RootViewModel = hiltViewModel()) {
@@ -27,13 +26,14 @@ fun OttNavGraph(rootViewModel: RootViewModel = hiltViewModel()) {
     when {
         !sessionState.ready -> LoadingScreen()
         sessionState.user == null -> PairingScreen()
-        else -> ProfilePickerScreen(onProfileSelected = { /* M2: navigate into Home once it exists */ })
+        sessionState.profile == null -> ProfilePickerScreen()
+        else -> MainScaffold()
     }
 }
 
 @Composable
 private fun LoadingScreen() {
-    androidx.compose.foundation.layout.Box(
+    Box(
         modifier = Modifier.fillMaxSize().background(Night),
         contentAlignment = Alignment.Center,
     ) {

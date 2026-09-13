@@ -32,7 +32,6 @@ import com.ott.tv.ui.theme.Night
 @Composable
 fun ProfilePickerScreen(
     viewModel: ProfilePickerViewModel = hiltViewModel(),
-    onProfileSelected: (Profile) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -55,10 +54,9 @@ fun ProfilePickerScreen(
                     current.profiles.forEach { profile ->
                         ProfileTile(
                             profile = profile,
-                            onClick = {
-                                viewModel.select(profile)
-                                onProfileSelected(profile)
-                            },
+                            // Selecting updates SessionState.profile, which is what
+                            // moves the root gate on to the app — no navigation here.
+                            onClick = { viewModel.select(profile) },
                         )
                     }
                 }
