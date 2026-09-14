@@ -48,11 +48,18 @@ fun BrowseScreen(
     val state by viewModel.uiState.collectAsState()
 
     val genreFocusRequester = remember { FocusRequester() }
+    val languageFocusRequester = remember { FocusRequester() }
+    val sortFocusRequester = remember { FocusRequester() }
     val firstItemFocusRequester = remember { FocusRequester() }
 
     var genreMenuOpen by remember { mutableStateOf(false) }
     var languageMenuOpen by remember { mutableStateOf(false) }
     var sortMenuOpen by remember { mutableStateOf(false) }
+
+    val loadedItemCount = (state as? BrowseUiState.Loaded)?.items?.size ?: 0
+    LaunchedEffect(loadedItemCount > 0) {
+        if (loadedItemCount > 0) runCatching { firstItemFocusRequester.requestFocus() }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(Night)) {
         Column(modifier = Modifier.padding(top = 32.dp, bottom = 16.dp)) {
@@ -76,7 +83,8 @@ fun BrowseScreen(
                         onLanguageClick = { languageMenuOpen = true },
                         onSortClick = { sortMenuOpen = true },
                         genreFocusRequester = genreFocusRequester,
-                        downFocusRequester = firstItemFocusRequester,
+                        languageFocusRequester = languageFocusRequester,
+                        sortFocusRequester = sortFocusRequester,
                         modifier = Modifier.padding(start = NavRailContentInset, bottom = 24.dp),
                     )
 
@@ -88,7 +96,6 @@ fun BrowseScreen(
                             columns = GRID_COLUMNS,
                             onTitleClick = onTitleClick,
                             onNearEnd = viewModel::loadMore,
-                            upFocusRequester = genreFocusRequester,
                             firstItemFocusRequester = firstItemFocusRequester,
                         )
                     }

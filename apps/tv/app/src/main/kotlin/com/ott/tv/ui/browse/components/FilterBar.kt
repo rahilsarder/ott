@@ -20,9 +20,13 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 
-/** Genre/Language/Sort buttons above the grid. Drives its own explicit Left/Right focus order
- *  (see BrowseGrid's own comment for why default search isn't trusted in this app) and forwards
- *  Down to whatever the caller says should receive it — normally the grid's first item. */
+/** Genre/Language/Sort buttons above the grid. Drives its own explicit Left/Right focus order,
+ *  since all three buttons are always composed together in a plain Row (unlike the grid below,
+ *  where the equivalent trick broke because a lazy container doesn't keep every item composed).
+ *  Down is not handled here — it falls through to Compose's default search, which correctly
+ *  lands on whichever grid row is actually on screen. The three FocusRequesters are owned by the
+ *  caller (not created internally) so it can also restore focus to whichever button opened a
+ *  filter menu after a selection is made. */
 @Composable
 fun FilterBar(
     genreLabel: String,
@@ -32,11 +36,10 @@ fun FilterBar(
     onLanguageClick: () -> Unit,
     onSortClick: () -> Unit,
     genreFocusRequester: FocusRequester,
-    downFocusRequester: FocusRequester,
+    languageFocusRequester: FocusRequester,
+    sortFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
-    val languageFocusRequester = remember { FocusRequester() }
-    val sortFocusRequester = remember { FocusRequester() }
     val requesters = remember { listOf(genreFocusRequester, languageFocusRequester, sortFocusRequester) }
     var focusedIndex by remember { mutableStateOf(0) }
 
@@ -44,22 +47,17 @@ fun FilterBar(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (event.key) {
-                Key.DirectionLeft, Key.DirectionRight -> {
-                    val delta = if (event.key == Key.DirectionLeft) -1 else 1
-                    val targetIndex = focusedIndex + delta
-                    requesters.getOrNull(targetIndex)?.let {
-                        focusedIndex = targetIndex
-                        it.requestFocus()
-                        true
-                    } ?: false
-                }
-                Key.DirectionDown -> {
-                    runCatching { downFocusRequester.requestFocus() }
-                    true
-                }
-                else -> false
+            val delta = when (event.key) {
+                Key.DirectionLeft -> -1
+                Key.DirectionRight -> 1
+                else -> return@onPreviewKeyEvent false
             }
+            val targetIndex = focusedIndex + delta
+            requesters.getOrNull(targetIndex)?.let {
+                focusedIndex = targetIndex
+                it.requestFocus()
+                true
+            } ?: false
         },
     ) {
         Button(
