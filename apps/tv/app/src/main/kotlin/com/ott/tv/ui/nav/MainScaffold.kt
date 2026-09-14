@@ -1,17 +1,28 @@
 package com.ott.tv.ui.nav
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -20,6 +31,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.tv.material3.DrawerValue
+import androidx.tv.material3.Icon
 import androidx.tv.material3.ModalNavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.NavigationDrawerScope
@@ -29,7 +41,6 @@ import com.ott.tv.ui.home.HomeScreen
 import com.ott.tv.ui.stubs.StubScreen
 import com.ott.tv.ui.stubs.TitleStubScreen
 import com.ott.tv.ui.theme.Ash
-import com.ott.tv.ui.theme.Bone
 import com.ott.tv.ui.theme.Night
 import com.ott.tv.ui.theme.Night2
 
@@ -44,18 +55,32 @@ fun MainScaffold() {
     val navController = rememberNavController()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
 
+    // ModalNavigationDrawer only closes when focus actually leaves the drawer's own
+    // subtree (it derives DrawerValue from onFocusChanged internally) — arrow-key
+    // focus search normally does that for us, but it doesn't for the currently
+    // *selected* item specifically (confirmed live: Right from an unselected item
+    // closes the drawer; Right from the selected one leaves it stuck open forever,
+    // since that item never loses focus through directional search). Forcing focus
+    // into content explicitly sidesteps that rather than depending on it.
+    val contentFocusRequester = remember { FocusRequester() }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
-        drawerContent = { NavRail(navController = navController) },
+        drawerContent = {
+            NavRail(navController = navController, contentFocusRequester = contentFocusRequester)
+        },
     ) {
-        AppNavHost(navController = navController)
+        AppNavHost(navController = navController, contentFocusRequester = contentFocusRequester)
     }
 }
 
 /** NavigationDrawerItem is an extension on NavigationDrawerScope, so this carries
  *  that receiver rather than being a plain composable. */
 @Composable
-private fun NavigationDrawerScope.NavRail(navController: NavHostController) {
+private fun NavigationDrawerScope.NavRail(
+    navController: NavHostController,
+    contentFocusRequester: FocusRequester,
+) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
@@ -63,7 +88,15 @@ private fun NavigationDrawerScope.NavRail(navController: NavHostController) {
         modifier = Modifier
             .fillMaxHeight()
             .background(Night2)
-            .padding(vertical = 24.dp),
+            .padding(vertical = 24.dp)
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
+                    contentFocusRequester.requestFocus()
+                    true
+                } else {
+                    false
+                }
+            },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Destination.entries.forEach { destination ->
@@ -78,7 +111,7 @@ private fun NavigationDrawerScope.NavRail(navController: NavHostController) {
                     }
                 },
                 leadingContent = {
-                    Text(text = destination.label.take(1), color = Bone, fontSize = 16.sp)
+                    Icon(imageVector = destination.icon, contentDescription = null)
                 },
             ) {
                 Text(text = destination.label)
@@ -93,7 +126,9 @@ private fun NavigationDrawerScope.NavRail(navController: NavHostController) {
         NavigationDrawerItem(
             selected = false,
             onClick = { },
-            leadingContent = { Text(text = "P", color = Ash, fontSize = 16.sp) },
+            leadingContent = {
+                Icon(imageVector = Icons.Filled.Person, contentDescription = null, tint = Ash)
+            },
         ) {
             Text(text = "Profile")
         }
@@ -101,11 +136,19 @@ private fun NavigationDrawerScope.NavRail(navController: NavHostController) {
 }
 
 @Composable
-private fun AppNavHost(navController: NavHostController) {
+private fun AppNavHost(navController: NavHostController, contentFocusRequester: FocusRequester) {
     NavHost(
         navController = navController,
         startDestination = Destination.Home.route,
-        modifier = Modifier.fillMaxSize().background(Night),
+        // focusGroup + focusRestorer: requestFocus() on this node enters whichever
+        // descendant last held focus (falling back to the first one), so leaving the
+        // drawer returns to where the user actually was — not always the top.
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Night)
+            .focusRequester(contentFocusRequester)
+            .focusGroup()
+            .focusRestorer(),
     ) {
         composable(Destination.Home.route) {
             HomeScreen(onTitleClick = { slug -> navController.navigate(titleRoute(slug)) })

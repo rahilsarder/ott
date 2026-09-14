@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -50,16 +50,26 @@ fun HeroSection(
         title.genres.take(2).joinToString(" · ") { it.name }.takeIf { it.isNotBlank() },
     )
 
-    Box(modifier = modifier.fillMaxWidth().height(360.dp).background(Night3)) {
+    // heightIn(min), not a fixed height: a fixed 360.dp box clipped/overflowed
+    // whenever a title's synopsis or facts needed more vertical room than that —
+    // seen live as the wordmark and text rendering cut off above the screen's
+    // top edge. Letting the box grow with its own content makes it correct for
+    // every title's synopsis length rather than tuned to one example.
+    Box(modifier = modifier.fillMaxWidth().heightIn(min = 360.dp).background(Night3)) {
+        // matchParentSize, not fillMaxSize: the Box's own height now comes from
+        // the text Column below (via heightIn(min=...) above), and a LazyColumn
+        // item's incoming height constraint is unbounded — fillMaxSize on a
+        // sized-by-content Box would try to fill that infinity. matchParentSize
+        // instead just adopts whatever height the Column content ends up needing.
         AsyncImage(
             model = title.backdropUrl ?: title.posterUrl,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.matchParentSize(),
         )
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .matchParentSize()
                 .background(Brush.horizontalGradient(listOf(Night, Night.copy(alpha = 0.1f)))),
         )
         Column(
