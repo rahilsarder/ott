@@ -38,6 +38,7 @@ import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberDrawerState
+import com.ott.tv.ui.browse.BrowseScreen
 import com.ott.tv.ui.home.HomeScreen
 import com.ott.tv.ui.player.PlayerScreen
 import com.ott.tv.ui.stubs.StubScreen
@@ -176,8 +177,12 @@ private fun AppNavHost(navController: NavHostController, contentFocusRequester: 
             )
         }
         composable(Destination.Live.route) { StubScreen(title = "Live") }
-        composable(Destination.Movies.route) { StubScreen(title = "Movies") }
-        composable(Destination.Series.route) { StubScreen(title = "Series") }
+        composable(Destination.Movies.route) {
+            BrowseScreen(lockedType = "MOVIE", screenTitle = "Movies", onTitleClick = { slug -> navController.navigate(titleRoute(slug)) })
+        }
+        composable(Destination.Series.route) {
+            BrowseScreen(lockedType = "SERIES", screenTitle = "Series", onTitleClick = { slug -> navController.navigate(titleRoute(slug)) })
+        }
         composable(Destination.Search.route) { StubScreen(title = "Search") }
         composable(
             route = TITLE_ROUTE,
