@@ -61,6 +61,7 @@ class TitleDetailViewModel @Inject constructor(
             safeCall(json) { api.browseByGenre(genre.slug) }
                 .items
                 .filter { it.id != detail.id }
+                .distinctBy { it.id }
                 .take(8)
         } catch (_: Exception) {
             emptyList()

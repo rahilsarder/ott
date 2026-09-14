@@ -116,7 +116,10 @@ fun TitleDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 contentPadding = PaddingValues(start = NavRailContentInset, end = 48.dp),
                             ) {
-                                items(selectedSeason?.episodes.orEmpty(), key = { it.id }) { episode ->
+                                items(
+                                    selectedSeason?.episodes.orEmpty().distinctBy { it.id },
+                                    key = { it.id },
+                                ) { episode ->
                                     EpisodeCard(episode = episode, onClick = { onWatch("episode", episode.id) })
                                 }
                             }
@@ -138,7 +141,7 @@ fun TitleDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     contentPadding = PaddingValues(start = NavRailContentInset, end = 48.dp),
                                 ) {
-                                    items(current.moreLikeThis, key = { it.id }) { title ->
+                                    items(current.moreLikeThis.distinctBy { it.id }, key = { it.id }) { title ->
                                         PosterCard(title = title, onClick = { onTitleClick(title.slug) })
                                     }
                                 }
@@ -159,7 +162,14 @@ private fun CreditRail(heading: String, credits: List<CreditSummary>) {
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(start = NavRailContentInset, end = 48.dp),
         ) {
-            items(credits, key = { it.personId }) { credit -> PersonCard(credit = credit) }
+            // A person credited twice with the same role (real TMDB data, confirmed
+            // live: this crashed with "Key ... was already used") is a true
+            // duplicate and collapses; a person credited twice with *different*
+            // roles is legitimate and keeps both — hence keying on the pair rather
+            // than personId alone, which would have silently dropped the second one.
+            items(credits.distinctBy { it.personId to it.role }, key = { "${it.personId}:${it.role}" }) { credit ->
+                PersonCard(credit = credit)
+            }
         }
     }
 }
