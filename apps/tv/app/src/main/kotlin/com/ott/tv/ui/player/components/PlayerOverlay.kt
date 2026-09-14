@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Forward10
@@ -258,17 +257,15 @@ fun SubtitleMenu(
     // "Off" is virtual index 0, tracks are 1..n.
     val selectedRowIndex = (selectedIndex?.plus(1)) ?: 0
     NavigableMenu(rowCount = tracks.size + 1, selectedRowIndex = selectedRowIndex, onDismiss = onDismiss) { requesterFor ->
-        item {
+        MenuRow(
+            label = "Off",
+            selected = selectedIndex == null,
+            onClick = { onSelect(null) },
+            modifier = requesterFor(0),
+        )
+        tracks.forEachIndexed { index, track ->
             MenuRow(
-                label = "Off",
-                selected = selectedIndex == null,
-                onClick = { onSelect(null) },
-                modifier = requesterFor(0),
-            )
-        }
-        items(tracks.size) { index ->
-            MenuRow(
-                label = tracks[index].label,
+                label = track.label,
                 selected = selectedIndex == index,
                 onClick = { onSelect(index) },
                 modifier = requesterFor(index + 1),
@@ -285,8 +282,7 @@ fun SpeedMenu(
 ) {
     val selectedRowIndex = PLAYBACK_SPEEDS.indexOfFirst { it.second == selectedSpeed }.coerceAtLeast(0)
     NavigableMenu(rowCount = PLAYBACK_SPEEDS.size, selectedRowIndex = selectedRowIndex, onDismiss = onDismiss) { requesterFor ->
-        items(PLAYBACK_SPEEDS.size) { index ->
-            val (label, speed) = PLAYBACK_SPEEDS[index]
+        PLAYBACK_SPEEDS.forEachIndexed { index, (label, speed) ->
             MenuRow(
                 label = label,
                 selected = selectedSpeed == speed,

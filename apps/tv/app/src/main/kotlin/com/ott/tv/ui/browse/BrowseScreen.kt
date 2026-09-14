@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -108,25 +107,24 @@ fun BrowseScreen(
             val genres = loaded?.facets?.genre.orEmpty()
             val selectedIndex = genres.indexOfFirst { it.value == loaded?.genre }.let { if (it < 0) 0 else it + 1 }
             NavigableMenu(rowCount = genres.size + 1, selectedRowIndex = selectedIndex, onDismiss = { genreMenuOpen = false }) { requesterFor ->
-                item {
-                    MenuRow(
-                        label = "All",
-                        selected = loaded?.genre == null,
-                        onClick = {
-                            viewModel.setGenre(null)
-                            genreMenuOpen = false
-                        },
-                        modifier = requesterFor(0),
-                    )
-                }
-                items(genres.size) { index ->
-                    val bucket = genres[index]
+                MenuRow(
+                    label = "All",
+                    selected = loaded?.genre == null,
+                    onClick = {
+                        viewModel.setGenre(null)
+                        genreMenuOpen = false
+                        runCatching { genreFocusRequester.requestFocus() }
+                    },
+                    modifier = requesterFor(0),
+                )
+                genres.forEachIndexed { index, bucket ->
                     MenuRow(
                         label = "${bucket.label} (${bucket.count})",
                         selected = loaded?.genre == bucket.value,
                         onClick = {
                             viewModel.setGenre(bucket.value)
                             genreMenuOpen = false
+                            runCatching { genreFocusRequester.requestFocus() }
                         },
                         modifier = requesterFor(index + 1),
                     )
@@ -139,25 +137,24 @@ fun BrowseScreen(
             val languages = loaded?.facets?.language.orEmpty()
             val selectedIndex = languages.indexOfFirst { it.value == loaded?.language }.let { if (it < 0) 0 else it + 1 }
             NavigableMenu(rowCount = languages.size + 1, selectedRowIndex = selectedIndex, onDismiss = { languageMenuOpen = false }) { requesterFor ->
-                item {
-                    MenuRow(
-                        label = "All",
-                        selected = loaded?.language == null,
-                        onClick = {
-                            viewModel.setLanguage(null)
-                            languageMenuOpen = false
-                        },
-                        modifier = requesterFor(0),
-                    )
-                }
-                items(languages.size) { index ->
-                    val bucket = languages[index]
+                MenuRow(
+                    label = "All",
+                    selected = loaded?.language == null,
+                    onClick = {
+                        viewModel.setLanguage(null)
+                        languageMenuOpen = false
+                        runCatching { languageFocusRequester.requestFocus() }
+                    },
+                    modifier = requesterFor(0),
+                )
+                languages.forEachIndexed { index, bucket ->
                     MenuRow(
                         label = "${bucket.label} (${bucket.count})",
                         selected = loaded?.language == bucket.value,
                         onClick = {
                             viewModel.setLanguage(bucket.value)
                             languageMenuOpen = false
+                            runCatching { languageFocusRequester.requestFocus() }
                         },
                         modifier = requesterFor(index + 1),
                     )
@@ -169,14 +166,14 @@ fun BrowseScreen(
             val loaded = state as? BrowseUiState.Loaded
             val selectedIndex = SORT_OPTIONS.indexOfFirst { it.first == loaded?.sort }.coerceAtLeast(0)
             NavigableMenu(rowCount = SORT_OPTIONS.size, selectedRowIndex = selectedIndex, onDismiss = { sortMenuOpen = false }) { requesterFor ->
-                items(SORT_OPTIONS.size) { index ->
-                    val (value, label) = SORT_OPTIONS[index]
+                SORT_OPTIONS.forEachIndexed { index, (value, label) ->
                     MenuRow(
                         label = label,
                         selected = loaded?.sort == value,
                         onClick = {
                             viewModel.setSort(value)
                             sortMenuOpen = false
+                            runCatching { sortFocusRequester.requestFocus() }
                         },
                         modifier = requesterFor(index),
                     )

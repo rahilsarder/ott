@@ -4,18 +4,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -28,11 +30,13 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.ott.tv.ui.theme.Ash
 import com.ott.tv.ui.theme.Bone
-import com.ott.tv.ui.theme.BrassHot
+import com.ott.tv.ui.theme.Brass
+import com.ott.tv.ui.theme.Night
 import com.ott.tv.ui.theme.Night2
 import com.ott.tv.ui.theme.Night3
 
@@ -49,23 +53,40 @@ fun Modifier.dismissOnBack(onDismiss: () -> Unit): Modifier = onPreviewKeyEvent 
     }
 }
 
-/** Shared shell for any popup selection list (subtitle track, playback speed, a browse filter,
- *  ...): an outer Surface that dismisses on Back or an outside click, driving its own explicit
- *  Up/Down focus order — confirmed live that a plain LazyColumn's default vertical focus search
- *  advances once then gets permanently stuck, the same class of failure as the Player's control
- *  row (see that row's own comment in PlayerOverlay.kt for the full story). `requesterFor` hands
- *  each row the modifier it needs to participate in that order; row content and which row starts
- *  selected are the caller's own concern. */
+/**
+ * Shared shell for any popup selection list (subtitle track, playback speed, a browse filter).
+ * Dismisses on Back or an outside click and drives its own Up/Down order.
+ *
+ * The rows are a plain Column, deliberately not a LazyColumn: this menu drives focus with
+ * FocusRequesters, and those only work on composed nodes. With a lazy list the initial
+ * requestFocus() routinely lost a race against composition, failed silently, and left focus on
+ * whatever opened the menu — so D-pad presses moved the screen behind the menu instead of the
+ * menu itself. These lists are at most a few dozen rows; composing them all is cheap.
+ */
 @Composable
 fun NavigableMenu(
     rowCount: Int,
     selectedRowIndex: Int,
     onDismiss: () -> Unit,
-    content: LazyListScope.(requesterFor: (Int) -> Modifier) -> Unit,
+    content: @Composable (requesterFor: (Int) -> Modifier) -> Unit,
 ) {
+    if (rowCount <= 0) return
     val rowRequesters = remember(rowCount) { List(rowCount) { FocusRequester() } }
-    var focusedRowIndex by remember { mutableStateOf(selectedRowIndex) }
-    LaunchedEffect(Unit) { runCatching { rowRequesters[selectedRowIndex].requestFocus() } }
+    var focusedRowIndex by remember(rowCount) {
+        mutableStateOf(selectedRowIndex.coerceIn(0, rowCount - 1))
+    }
+
+    // Retried across frames rather than attempted once: the rows compose in the same frame this
+    // effect first runs, and a single attempt lost that race often enough to make the menus feel
+    // random. Bails out as soon as one attempt sticks.
+    LaunchedEffect(rowCount) {
+        repeat(10) {
+            if (runCatching { rowRequesters[focusedRowIndex].requestFocus() }.isSuccess) {
+                return@LaunchedEffect
+            }
+            withFrameNanos { }
+        }
+    }
 
     Surface(
         onClick = onDismiss,
@@ -86,10 +107,15 @@ fun NavigableMenu(
                     focusedRowIndex = targetIndex
                     it.requestFocus()
                     true
-                } ?: false
+                } ?: true // consume at the ends so the screen behind never moves instead
             },
     ) {
-        LazyColumn(contentPadding = PaddingValues(8.dp)) {
+        Column(
+            modifier = Modifier
+                .heightIn(max = 520.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(8.dp),
+        ) {
             content { index -> Modifier.focusRequester(rowRequesters[index]) }
         }
     }
@@ -97,18 +123,26 @@ fun NavigableMenu(
 
 @Composable
 fun MenuRow(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-
     Surface(
         onClick = onClick,
-        interactionSource = interactionSource,
+        // Explicit colors, not Modifier.background(): a tv-material3 Surface paints its own
+        // container color per interaction state over anything a modifier drew, and its default
+        // focused container is a near-white inverseSurface — which is what turned a focused row
+        // into a blank light bar with unreadable text.
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) Night3 else Color.Transparent,
+            contentColor = if (selected) Bone else Ash,
+            focusedContainerColor = Brass,
+            focusedContentColor = Night,
+            pressedContainerColor = Brass,
+            pressedContentColor = Night,
+        ),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (selected) Night3 else Color.Transparent)
-            .border(2.dp, if (focused) BrassHot else Color.Transparent, RoundedCornerShape(4.dp)),
+            .clip(RoundedCornerShape(4.dp)),
     ) {
-        Text(text = label, color = if (selected) Bone else Ash, fontSize = 14.sp, modifier = Modifier.padding(12.dp))
+        // No explicit color: it inherits contentColor from the Surface, so it stays legible in
+        // every state.
+        Text(text = label, fontSize = 14.sp, modifier = Modifier.padding(12.dp))
     }
 }
