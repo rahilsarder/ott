@@ -130,6 +130,8 @@ fun PlayerScreen(
         onDispose { player.removeListener(listener) }
     }
 
+    var playbackSpeed by remember(loadedSession?.id) { mutableStateOf(1f) }
+
     var selectedSubtitleIndex by remember(loadedSession?.id) { mutableStateOf<Int?>(null) }
     LaunchedEffect(selectedSubtitleIndex, loadedSession?.id) {
         val session = loadedSession ?: return@LaunchedEffect
@@ -166,6 +168,11 @@ fun PlayerScreen(
     // onKeyEvent here saw a Center press, the Button would already have handled it as a click.
     // onPreviewKeyEvent tunnels root-to-leaf, so this root Box sees every press first and can
     // genuinely swallow a "reveal" press before the focused control ever reacts to it.
+    //
+    // Seeking used to be a raw Left/Right shortcut handled right here, but now that the overlay
+    // has real skip-back/skip-forward buttons, Left/Right need their ordinary job of moving
+    // focus between the button row instead — so this handler no longer special-cases them, and
+    // just resets the auto-hide timer like any other key.
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -181,22 +188,8 @@ fun PlayerScreen(
                     interactionTick++
                     return@onPreviewKeyEvent true
                 }
-                when (event.key) {
-                    Key.DirectionLeft -> {
-                        player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0))
-                        interactionTick++
-                        true
-                    }
-                    Key.DirectionRight -> {
-                        player.seekTo(player.currentPosition + 10_000)
-                        interactionTick++
-                        true
-                    }
-                    else -> {
-                        interactionTick++
-                        false
-                    }
-                }
+                interactionTick++
+                false
             },
     ) {
         AndroidView(
@@ -232,9 +225,16 @@ fun PlayerScreen(
                     ),
                     subtitleTracks = current.session.subtitles,
                     selectedSubtitleIndex = selectedSubtitleIndex,
+                    playbackSpeed = playbackSpeed,
                     playPauseFocusRequester = playPauseFocusRequester,
                     onPlayPause = { if (player.isPlaying) player.pause() else player.play() },
+                    onSkipBack = { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) },
+                    onSkipForward = { player.seekTo(player.currentPosition + 10_000) },
                     onSelectSubtitle = { selectedSubtitleIndex = it },
+                    onSelectSpeed = { speed ->
+                        player.setPlaybackSpeed(speed)
+                        playbackSpeed = speed
+                    },
                     onPlayNextEpisode = {
                         current.session.nextEpisodeId?.let { onWatch("episode", it) }
                     },
