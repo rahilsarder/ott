@@ -38,11 +38,12 @@ import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberDrawerState
 import com.ott.tv.ui.home.HomeScreen
+import com.ott.tv.ui.player.PlayerStubScreen
 import com.ott.tv.ui.stubs.StubScreen
-import com.ott.tv.ui.stubs.TitleStubScreen
 import com.ott.tv.ui.theme.Ash
 import com.ott.tv.ui.theme.Night
 import com.ott.tv.ui.theme.Night2
+import com.ott.tv.ui.titledetail.TitleDetailScreen
 
 /**
  * The signed-in shell: a left rail that expands on focus, overlaying the content
@@ -151,7 +152,10 @@ private fun AppNavHost(navController: NavHostController, contentFocusRequester: 
             .focusRestorer(),
     ) {
         composable(Destination.Home.route) {
-            HomeScreen(onTitleClick = { slug -> navController.navigate(titleRoute(slug)) })
+            HomeScreen(
+                onTitleClick = { slug -> navController.navigate(titleRoute(slug)) },
+                onWatch = { kind, id -> navController.navigate(watchRoute(kind, id)) },
+            )
         }
         composable(Destination.Live.route) { StubScreen(title = "Live") }
         composable(Destination.Movies.route) { StubScreen(title = "Movies") }
@@ -160,8 +164,23 @@ private fun AppNavHost(navController: NavHostController, contentFocusRequester: 
         composable(
             route = TITLE_ROUTE,
             arguments = listOf(navArgument("slug") { type = NavType.StringType }),
+        ) {
+            TitleDetailScreen(
+                onWatch = { kind, id -> navController.navigate(watchRoute(kind, id)) },
+                onTitleClick = { slug -> navController.navigate(titleRoute(slug)) },
+            )
+        }
+        composable(
+            route = WATCH_ROUTE,
+            arguments = listOf(
+                navArgument("kind") { type = NavType.StringType },
+                navArgument("id") { type = NavType.StringType },
+            ),
         ) { entry ->
-            TitleStubScreen(slug = entry.arguments?.getString("slug").orEmpty())
+            PlayerStubScreen(
+                kind = entry.arguments?.getString("kind").orEmpty(),
+                id = entry.arguments?.getString("id").orEmpty(),
+            )
         }
     }
 }

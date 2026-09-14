@@ -47,6 +47,3 @@ fun StubScreen(title: String) {
         Text(text = "Coming soon", color = Ash, fontSize = 16.sp)
     }
 }
-
-@Composable
-fun TitleStubScreen(slug: String) = StubScreen(title = slug)

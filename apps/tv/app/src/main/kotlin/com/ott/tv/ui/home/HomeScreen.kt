@@ -38,6 +38,7 @@ import com.ott.tv.ui.theme.Night
 @Composable
 fun HomeScreen(
     onTitleClick: (String) -> Unit,
+    onWatch: (kind: String, id: String) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -101,7 +102,17 @@ fun HomeScreen(
                         item(key = "hero") {
                             HeroSection(
                                 title = billboard,
-                                onPlay = { onTitleClick(billboard.slug) },
+                                onPlay = {
+                                    // Matches the web hero exactly: a movie has everything it
+                                    // needs to play right here; a series needs the full detail
+                                    // response to know which episode to resume, so it goes to
+                                    // Detail instead (same destination as "More info").
+                                    if (billboard.type == "MOVIE") {
+                                        onWatch("movie", billboard.id)
+                                    } else {
+                                        onTitleClick(billboard.slug)
+                                    }
+                                },
                                 onMoreInfo = { onTitleClick(billboard.slug) },
                                 playFocusRequester = heroFocusRequester,
                                 onPlayFocusChanged = { isPlayFocused = it },

@@ -34,7 +34,12 @@ enum class Destination(val route: String, val label: String, val icon: ImageVect
     Search("search", "Search", Icons.Filled.Search),
 }
 
-/** Title detail takes a slug; it is a stub until its own milestone. */
+/** Title detail takes a slug. */
 const val TITLE_ROUTE = "title/{slug}"
 
 fun titleRoute(slug: String): String = "title/$slug"
+
+/** What to play; PlayerStub until the real Player milestone. */
+const val WATCH_ROUTE = "watch/{kind}/{id}"
+
+fun watchRoute(kind: String, id: String): String = "watch/$kind/$id"
