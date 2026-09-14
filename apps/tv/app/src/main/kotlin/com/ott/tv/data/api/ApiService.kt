@@ -2,6 +2,7 @@ package com.ott.tv.data.api
 
 import com.ott.tv.data.model.AuthResponse
 import com.ott.tv.data.model.AuthUser
+import com.ott.tv.data.model.BrowseResponse
 import com.ott.tv.data.model.DevicePollRequest
 import com.ott.tv.data.model.DevicePollResponse
 import com.ott.tv.data.model.DeviceStartResponse
@@ -67,4 +68,14 @@ interface ApiService {
 
     @POST("progress")
     suspend fun reportProgress(@Body body: HeartbeatRequest)
+
+    @GET("catalog/browse")
+    suspend fun browse(
+        @Query("type") type: String,
+        @Query("genre") genre: String? = null,
+        @Query("language") language: String? = null,
+        @Query("sort") sort: String = "recent",
+        @Query("cursor") cursor: String? = null,
+        @Query("limit") limit: Int = 36,
+    ): BrowseResponse
 }

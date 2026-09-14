@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.ott.tv.data.api.ApiService
 import com.ott.tv.data.model.AuthResponse
 import com.ott.tv.data.model.AuthUser
+import com.ott.tv.data.model.BrowseResponse
 import com.ott.tv.data.model.DevicePollRequest
 import com.ott.tv.data.model.DevicePollResponse
 import com.ott.tv.data.model.DeviceStartResponse
@@ -53,6 +54,14 @@ private class FakeApiService(
     override suspend fun browseByGenre(genre: String, perPage: Int) = TODO("unused")
     override suspend fun addToWatchlist(body: WatchlistRequest) = TODO("unused")
     override suspend fun removeFromWatchlist(titleId: String) = TODO("unused")
+    override suspend fun browse(
+        type: String,
+        genre: String?,
+        language: String?,
+        sort: String,
+        cursor: String?,
+        limit: Int,
+    ): BrowseResponse = TODO("unused")
 }
 
 class PlayerViewModelTest {
