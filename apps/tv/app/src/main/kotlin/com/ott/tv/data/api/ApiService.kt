@@ -5,8 +5,10 @@ import com.ott.tv.data.model.AuthUser
 import com.ott.tv.data.model.DevicePollRequest
 import com.ott.tv.data.model.DevicePollResponse
 import com.ott.tv.data.model.DeviceStartResponse
+import com.ott.tv.data.model.HeartbeatRequest
 import com.ott.tv.data.model.HomeResponse
 import com.ott.tv.data.model.Paginated
+import com.ott.tv.data.model.PlaybackSession
 import com.ott.tv.data.model.Profile
 import com.ott.tv.data.model.RefreshRequest
 import com.ott.tv.data.model.TitleCard
@@ -59,4 +61,10 @@ interface ApiService {
 
     @DELETE("watchlist/{titleId}")
     suspend fun removeFromWatchlist(@Path("titleId") titleId: String)
+
+    @POST("playback/{kind}/{id}")
+    suspend fun createPlaybackSession(@Path("kind") kind: String, @Path("id") id: String): PlaybackSession
+
+    @POST("progress")
+    suspend fun reportProgress(@Body body: HeartbeatRequest)
 }

@@ -6,7 +6,9 @@ import com.ott.tv.data.model.AuthUser
 import com.ott.tv.data.model.DevicePollRequest
 import com.ott.tv.data.model.DevicePollResponse
 import com.ott.tv.data.model.DeviceStartResponse
+import com.ott.tv.data.model.HeartbeatRequest
 import com.ott.tv.data.model.HomeResponse
+import com.ott.tv.data.model.PlaybackSession
 import com.ott.tv.data.model.Profile
 import com.ott.tv.data.model.Rail
 import com.ott.tv.data.model.RefreshRequest
@@ -44,6 +46,8 @@ private class FakeApiService(
     override suspend fun browseByGenre(genre: String, perPage: Int) = TODO("unused")
     override suspend fun addToWatchlist(body: WatchlistRequest) = TODO("unused")
     override suspend fun removeFromWatchlist(titleId: String) = TODO("unused")
+    override suspend fun createPlaybackSession(kind: String, id: String): PlaybackSession = TODO("unused")
+    override suspend fun reportProgress(body: HeartbeatRequest) = TODO("unused")
 }
 
 class HomeViewModelTest {

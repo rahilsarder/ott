@@ -8,8 +8,10 @@ import com.ott.tv.data.model.DevicePollRequest
 import com.ott.tv.data.model.DevicePollResponse
 import com.ott.tv.data.model.DeviceStartResponse
 import com.ott.tv.data.model.Genre
+import com.ott.tv.data.model.HeartbeatRequest
 import com.ott.tv.data.model.HomeResponse
 import com.ott.tv.data.model.Paginated
+import com.ott.tv.data.model.PlaybackSession
 import com.ott.tv.data.model.Profile
 import com.ott.tv.data.model.RefreshRequest
 import com.ott.tv.data.model.Resume
@@ -54,6 +56,8 @@ private class FakeApiService(
     override suspend fun me(): AuthUser = TODO("unused")
     override suspend fun profiles(): List<Profile> = TODO("unused")
     override suspend fun selectProfile(id: String): AuthResponse = TODO("unused")
+    override suspend fun createPlaybackSession(kind: String, id: String): PlaybackSession = TODO("unused")
+    override suspend fun reportProgress(body: HeartbeatRequest) = TODO("unused")
 }
 
 class TitleDetailViewModelTest {
