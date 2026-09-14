@@ -6,12 +6,18 @@ import com.ott.tv.data.model.DevicePollRequest
 import com.ott.tv.data.model.DevicePollResponse
 import com.ott.tv.data.model.DeviceStartResponse
 import com.ott.tv.data.model.HomeResponse
+import com.ott.tv.data.model.Paginated
 import com.ott.tv.data.model.Profile
 import com.ott.tv.data.model.RefreshRequest
+import com.ott.tv.data.model.TitleCard
+import com.ott.tv.data.model.TitleDetail
+import com.ott.tv.data.model.WatchlistRequest
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface ApiService {
 
@@ -38,4 +44,19 @@ interface ApiService {
 
     @GET("home")
     suspend fun home(): HomeResponse
+
+    @GET("catalog/titles/{slug}")
+    suspend fun titleDetail(@Path("slug") slug: String): TitleDetail
+
+    @GET("catalog/titles")
+    suspend fun browseByGenre(
+        @Query("genre") genre: String,
+        @Query("perPage") perPage: Int = 12,
+    ): Paginated<TitleCard>
+
+    @POST("watchlist")
+    suspend fun addToWatchlist(@Body body: WatchlistRequest)
+
+    @DELETE("watchlist/{titleId}")
+    suspend fun removeFromWatchlist(@Path("titleId") titleId: String)
 }

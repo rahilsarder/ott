@@ -11,6 +11,8 @@ import com.ott.tv.data.model.Profile
 import com.ott.tv.data.model.Rail
 import com.ott.tv.data.model.RefreshRequest
 import com.ott.tv.data.model.TitleCard
+import com.ott.tv.data.model.TitleDetail
+import com.ott.tv.data.model.WatchlistRequest
 import com.ott.tv.util.MainDispatcherRule
 import java.io.IOException
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -38,6 +40,10 @@ private class FakeApiService(
     override suspend fun me(): AuthUser = TODO("unused")
     override suspend fun profiles(): List<Profile> = TODO("unused")
     override suspend fun selectProfile(id: String): AuthResponse = TODO("unused")
+    override suspend fun titleDetail(slug: String): TitleDetail = TODO("unused")
+    override suspend fun browseByGenre(genre: String, perPage: Int) = TODO("unused")
+    override suspend fun addToWatchlist(body: WatchlistRequest) = TODO("unused")
+    override suspend fun removeFromWatchlist(titleId: String) = TODO("unused")
 }
 
 class HomeViewModelTest {
