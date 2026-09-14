@@ -10,13 +10,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 /** The rail is a persistent overlay, not a reflow (see the milestone spec's
- *  modal-vs-standard-drawer decision) — content that starts flush at the screen
- *  edge renders clipped or unreachable-by-focus behind it. Screen content should
- *  start its own leading inset at this width, measured on-device against the
- *  rail's real EXPANDED size (wider than its collapsed size) — sizing to the
- *  collapsed rail alone left content reachable while collapsed but still covered,
- *  and unreachable by D-pad focus, while the rail was expanded. */
-val NavRailContentInset = 280.dp
+ *  modal-vs-standard-drawer decision): content keeps this one fixed inset — sized
+ *  to clear the rail's COLLAPSED width (56.dp, measured on-device) plus breathing
+ *  room — in both drawer states. While expanded, the wider rail overlays on top of
+ *  and covers part of the content underneath, by design; content must not shift to
+ *  accommodate it, or the rail is a reflow, not an overlay. (An earlier version of
+ *  this constant was widened to the rail's expanded size to dodge a D-pad-focus bug
+ *  where Right couldn't escape the drawer — that pushed all content rightward even
+ *  while collapsed. The real fix was forcing focus into content explicitly on
+ *  Right, in MainScaffold; this stays at its original, collapsed-clearing size.) */
+val NavRailContentInset = 96.dp
 
 /**
  * Mirrors the web app's nav (apps/web/src/projection/shell.tsx). Home is the only
