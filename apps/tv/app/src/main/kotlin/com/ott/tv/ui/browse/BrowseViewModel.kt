@@ -25,6 +25,7 @@ sealed interface BrowseUiState {
         val sort: String,
         val nextCursor: String?,
         val isLoadingMore: Boolean = false,
+        val isRefreshing: Boolean = false,
     ) : BrowseUiState
     data class Error(val message: String) : BrowseUiState
 }
@@ -92,8 +93,12 @@ class BrowseViewModel @Inject constructor(
     fun retry() = load()
 
     private fun load() {
+        // A filter change keeps the current results on screen while the new ones are fetched.
+        // Swapping the whole screen out for a spinner also removed every focusable in the
+        // content area, which dumped focus into the nav rail.
+        val previous = _uiState.value as? BrowseUiState.Loaded
         viewModelScope.launch {
-            _uiState.value = BrowseUiState.Loading
+            _uiState.value = previous?.copy(isRefreshing = true) ?: BrowseUiState.Loading
             _uiState.value = try {
                 val response = safeCall(json) {
                     api.browse(type = lockedType, genre = genre, language = language, sort = sort, cursor = null)
