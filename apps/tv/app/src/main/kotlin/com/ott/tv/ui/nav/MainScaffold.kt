@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -35,6 +36,7 @@ import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.Icon
 import androidx.tv.material3.ModalNavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
+import androidx.tv.material3.NavigationDrawerItemDefaults
 import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberDrawerState
@@ -42,9 +44,12 @@ import com.ott.tv.ui.browse.BrowseScreen
 import com.ott.tv.ui.home.HomeScreen
 import com.ott.tv.ui.player.PlayerScreen
 import com.ott.tv.ui.stubs.StubScreen
-import com.ott.tv.ui.theme.Ash
+import com.ott.tv.ui.theme.Bone
+import com.ott.tv.ui.theme.Brass
+import com.ott.tv.ui.theme.BrassHot
 import com.ott.tv.ui.theme.Night
 import com.ott.tv.ui.theme.Night2
+import com.ott.tv.ui.theme.Night3
 import com.ott.tv.ui.titledetail.TitleDetailScreen
 
 /**
@@ -96,6 +101,7 @@ fun MainScaffold() {
 
 /** NavigationDrawerItem is an extension on NavigationDrawerScope, so this carries
  *  that receiver rather than being a plain composable. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun NavigationDrawerScope.NavRail(
     navController: NavHostController,
@@ -103,6 +109,11 @@ private fun NavigationDrawerScope.NavRail(
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    // Restores focus to the CURRENT destination when the rail opens, not wherever it last was
+    // (which defaulted to the last item, Profile) — confirmed live that opening the rail landed
+    // focus on Profile, so Down appeared to do nothing and the rail felt stuck/broken.
+    val selectedItemFocusRequester = remember { FocusRequester() }
 
     Column(
         modifier = Modifier
@@ -116,12 +127,15 @@ private fun NavigationDrawerScope.NavRail(
                 } else {
                     false
                 }
-            },
+            }
+            .focusGroup()
+            .focusRestorer { selectedItemFocusRequester },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Destination.entries.forEach { destination ->
+            val isSelected = currentRoute == destination.route
             NavigationDrawerItem(
-                selected = currentRoute == destination.route,
+                selected = isSelected,
                 onClick = {
                     if (currentRoute != destination.route) {
                         navController.navigate(destination.route) {
@@ -130,9 +144,30 @@ private fun NavigationDrawerScope.NavRail(
                         }
                     }
                 },
+                // Explicit colors, not tv-material3's defaults: focusedContainerColor defaults to
+                // a near-white inverseSurface while selectedContainerColor is a barely-visible
+                // tint — the two states read the wrong way round, so the inert Profile row (never
+                // selected) could look more "active" than the current destination when it wasn't
+                // focused. See NavigableMenu.kt's MenuRow for the same root cause elsewhere.
+                colors = NavigationDrawerItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    contentColor = Bone,
+                    inactiveContentColor = Bone,
+                    focusedContainerColor = Brass,
+                    focusedContentColor = Night,
+                    selectedContainerColor = Night3,
+                    selectedContentColor = Bone,
+                    focusedSelectedContainerColor = BrassHot,
+                    focusedSelectedContentColor = Night,
+                    pressedContainerColor = BrassHot,
+                    pressedContentColor = Night,
+                    pressedSelectedContainerColor = BrassHot,
+                    pressedSelectedContentColor = Night,
+                ),
                 leadingContent = {
                     Icon(imageVector = destination.icon, contentDescription = null)
                 },
+                modifier = if (isSelected) Modifier.focusRequester(selectedItemFocusRequester) else Modifier,
             ) {
                 Text(text = destination.label)
             }
@@ -146,8 +181,17 @@ private fun NavigationDrawerScope.NavRail(
         NavigationDrawerItem(
             selected = false,
             onClick = { },
+            colors = NavigationDrawerItemDefaults.colors(
+                containerColor = Color.Transparent,
+                contentColor = Bone,
+                inactiveContentColor = Bone,
+                focusedContainerColor = Brass,
+                focusedContentColor = Night,
+                pressedContainerColor = BrassHot,
+                pressedContentColor = Night,
+            ),
             leadingContent = {
-                Icon(imageVector = Icons.Filled.Person, contentDescription = null, tint = Ash)
+                Icon(imageVector = Icons.Filled.Person, contentDescription = null)
             },
         ) {
             Text(text = "Profile")
