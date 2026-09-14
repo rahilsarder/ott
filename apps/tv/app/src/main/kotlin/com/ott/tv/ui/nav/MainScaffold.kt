@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -65,10 +66,27 @@ fun MainScaffold() {
     // into content explicitly sidesteps that rather than depending on it.
     val contentFocusRequester = remember { FocusRequester() }
 
+    // The rail always reflows the content by its own measured width — even collapsed,
+    // it is not a true overlay (confirmed live: video in the player was inset by the
+    // rail's width instead of running edge to edge). The player is meant to always be
+    // fullscreen with zero chrome (see the milestone spec), so it skips the rail
+    // entirely rather than fighting the drawer's focus-driven open/close state: an
+    // empty drawerContent measures to zero width, and forcing the state Closed here
+    // also covers the case where the player's own content has nothing focusable yet
+    // (while its session is still loading) and focus would otherwise have nowhere to
+    // land, potentially leaving the drawer looking "open".
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val isPlayerRoute = backStackEntry?.destination?.route == WATCH_ROUTE
+    LaunchedEffect(isPlayerRoute) {
+        if (isPlayerRoute) drawerState.setValue(DrawerValue.Closed)
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            NavRail(navController = navController, contentFocusRequester = contentFocusRequester)
+            if (!isPlayerRoute) {
+                NavRail(navController = navController, contentFocusRequester = contentFocusRequester)
+            }
         },
     ) {
         AppNavHost(navController = navController, contentFocusRequester = contentFocusRequester)
