@@ -172,6 +172,11 @@ fun PlayerScreen(
             .background(Night)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                // Never swallow Back, even while "revealing" — it must always reach the
+                // NavHost so it can pop back to the previous screen. Found live: with this
+                // check missing, a Back press while controls were hidden only revealed them
+                // instead of exiting the player.
+                if (event.key == Key.Back) return@onPreviewKeyEvent false
                 if (!controlsVisible) {
                     interactionTick++
                     return@onPreviewKeyEvent true
