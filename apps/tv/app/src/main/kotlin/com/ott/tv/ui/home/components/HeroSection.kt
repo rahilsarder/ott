@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +44,9 @@ fun HeroSection(
     modifier: Modifier = Modifier,
     /** Home drives initial focus here, so the screen opens with Play selected. */
     playFocusRequester: FocusRequester? = null,
+    /** Lets Home correct an unwanted auto-scroll for as long as Play holds focus
+     *  (see the call site for why this is needed). */
+    onPlayFocusChanged: (Boolean) -> Unit = {},
 ) {
     val facts = listOfNotNull(
         title.rating?.replace('_', '-'),
@@ -116,11 +120,13 @@ fun HeroSection(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = onPlay,
-                    modifier = if (playFocusRequester != null) {
-                        Modifier.focusRequester(playFocusRequester)
-                    } else {
-                        Modifier
-                    },
+                    modifier = (
+                        if (playFocusRequester != null) {
+                            Modifier.focusRequester(playFocusRequester)
+                        } else {
+                            Modifier
+                        }
+                        ).onFocusChanged { onPlayFocusChanged(it.isFocused) },
                 ) { Text(text = "Play") }
                 Button(onClick = onMoreInfo) { Text(text = "More info") }
             }

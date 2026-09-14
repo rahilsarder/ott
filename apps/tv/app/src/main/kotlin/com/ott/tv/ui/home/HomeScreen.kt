@@ -9,11 +9,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -42,9 +46,31 @@ fun HomeScreen(
     // hero would immediately scroll the hero off screen. Rails are one D-pad press
     // down from here.
     val heroFocusRequester = remember { FocusRequester() }
+    val listState = rememberLazyListState()
     val hasBillboard = (state as? HomeUiState.Loaded)?.billboard != null
     LaunchedEffect(hasBillboard) {
         if (hasBillboard) runCatching { heroFocusRequester.requestFocus() }
+    }
+
+    // Confirmed live (logcat + onGloballyPositioned): Compose's own "scroll the
+    // focused node into view" fires *after* Play actually receives real window
+    // focus, which lands ~0.3-0.6s after this composable's first frame (once the
+    // window itself gains focus) -- well after Play's own LaunchedEffect above
+    // already ran. That scroll has nothing to correct (Play is already fully
+    // visible at scroll position zero) but fires anyway and permanently pushes
+    // the hero's top off-screen. There's no reliable one-shot moment to correct
+    // it from once and be done, so instead: hold the list pinned to the top for
+    // as long as Play is the one actually focused, and stop the moment focus
+    // moves elsewhere (e.g. the user presses down into the rails), so normal
+    // scrolling is unaffected from then on.
+    var isPlayFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(isPlayFocused) {
+        if (isPlayFocused) {
+            snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+                .collect { (index, offset) ->
+                    if (index != 0 || offset != 0) listState.scrollToItem(0)
+                }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Night)) {
@@ -67,6 +93,7 @@ fun HomeScreen(
                 // tv-foundation 1.0.0 ships no lazy list components at all (removed
                 // once focus handling landed in core Compose); see RailRow's own note.
                 LazyColumn(
+                    state = listState,
                     verticalArrangement = Arrangement.spacedBy(28.dp),
                     contentPadding = PaddingValues(bottom = 32.dp),
                 ) {
@@ -77,6 +104,7 @@ fun HomeScreen(
                                 onPlay = { onTitleClick(billboard.slug) },
                                 onMoreInfo = { onTitleClick(billboard.slug) },
                                 playFocusRequester = heroFocusRequester,
+                                onPlayFocusChanged = { isPlayFocused = it },
                             )
                         }
                     }
