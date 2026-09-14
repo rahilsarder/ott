@@ -188,6 +188,13 @@ fun PlayerScreen(
                     interactionTick++
                     return@onPreviewKeyEvent true
                 }
+                // Up dismisses the controls on demand. Deliberately does not bump
+                // interactionTick: that would re-trigger the auto-hide effect, which starts by
+                // setting controlsVisible = true and would undo this immediately.
+                if (event.key == Key.DirectionUp) {
+                    controlsVisible = false
+                    return@onPreviewKeyEvent true
+                }
                 interactionTick++
                 false
             },

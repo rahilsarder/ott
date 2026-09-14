@@ -50,6 +50,19 @@ import com.ott.tv.ui.theme.Brass
 import com.ott.tv.ui.theme.Night2
 import com.ott.tv.ui.theme.Night3
 
+/** m:ss under an hour, h:mm:ss at or over it — the convention every TV player uses. */
+private fun formatTimestamp(ms: Long): String {
+    val totalSeconds = (ms / 1000).coerceAtLeast(0)
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
+    }
+}
+
 /** Matches the web player's own rate set (`PlayerControls.tsx`), so speed selection behaves
  *  the same on both platforms. */
 private val PLAYBACK_SPEEDS = listOf(
@@ -126,6 +139,18 @@ fun PlayerOverlay(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             ProgressBar(positionMs = positionMs, durationMs = durationMs, modifier = Modifier.fillMaxWidth())
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(text = formatTimestamp(positionMs), color = Ash, fontSize = 12.sp)
+                Text(
+                    text = if (session.isLive) "LIVE" else formatTimestamp(durationMs),
+                    color = Ash,
+                    fontSize = 12.sp,
+                )
+            }
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
