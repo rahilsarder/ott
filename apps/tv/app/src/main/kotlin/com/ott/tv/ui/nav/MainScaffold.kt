@@ -38,7 +38,7 @@ import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberDrawerState
 import com.ott.tv.ui.home.HomeScreen
-import com.ott.tv.ui.player.PlayerStubScreen
+import com.ott.tv.ui.player.PlayerScreen
 import com.ott.tv.ui.stubs.StubScreen
 import com.ott.tv.ui.theme.Ash
 import com.ott.tv.ui.theme.Night
@@ -176,10 +176,9 @@ private fun AppNavHost(navController: NavHostController, contentFocusRequester: 
                 navArgument("kind") { type = NavType.StringType },
                 navArgument("id") { type = NavType.StringType },
             ),
-        ) { entry ->
-            PlayerStubScreen(
-                kind = entry.arguments?.getString("kind").orEmpty(),
-                id = entry.arguments?.getString("id").orEmpty(),
+        ) {
+            PlayerScreen(
+                onWatch = { kind, id -> navController.navigate(watchRoute(kind, id)) },
             )
         }
     }

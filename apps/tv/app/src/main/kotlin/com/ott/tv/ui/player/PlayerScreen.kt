@@ -1,0 +1,264 @@
+package com.ott.tv.ui.player
+
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import androidx.tv.material3.Button
+import androidx.tv.material3.Text
+import com.ott.tv.ui.player.components.PlayerOverlay
+import com.ott.tv.ui.theme.Ash
+import com.ott.tv.ui.theme.Bone
+import com.ott.tv.ui.theme.Night
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+
+@Composable
+fun PlayerScreen(
+    onWatch: (kind: String, id: String) -> Unit,
+    viewModel: PlayerViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val player = remember { ExoPlayer.Builder(context).build() }
+    DisposableEffect(Unit) { onDispose { player.release() } }
+
+    // Load a MediaItem whenever the session's manifest changes — either the very first load
+    // (uses the server's startPositionSec to resume) or a re-mint (preserves wherever
+    // playback actually is right now, not the original resume point).
+    var hasLoadedOnce by remember { mutableStateOf(false) }
+    val loadedSession = (state as? PlayerUiState.Loaded)?.session
+    LaunchedEffect(loadedSession?.manifestUrl) {
+        val session = loadedSession ?: return@LaunchedEffect
+        val subtitleConfigs = session.subtitles.map { track ->
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(track.url))
+                .setMimeType(MimeTypes.TEXT_VTT)
+                .setLanguage(track.language)
+                .setLabel(track.label)
+                .build()
+        }
+        val mediaItem = MediaItem.Builder()
+            .setUri(session.manifestUrl)
+            .setSubtitleConfigurations(subtitleConfigs)
+            .build()
+        val startPositionMs = if (hasLoadedOnce) player.currentPosition else session.startPositionSec * 1000L
+        player.setMediaItem(mediaItem, startPositionMs)
+        player.prepare()
+        player.playWhenReady = true
+        hasLoadedOnce = true
+    }
+
+    // Polled position/duration/isPlaying for the overlay — ExoPlayer doesn't push these
+    // continuously, so a lightweight 500ms tick drives the progress bar and next-episode timing.
+    var positionMs by remember { mutableStateOf(0L) }
+    var durationMs by remember { mutableStateOf(0L) }
+    var isPlaying by remember { mutableStateOf(false) }
+    LaunchedEffect(player) {
+        while (isActive) {
+            positionMs = player.currentPosition
+            durationMs = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+            isPlaying = player.isPlaying
+            delay(500)
+        }
+    }
+
+    // Heartbeat + re-mint on the same 15s tick, only while a session is loaded.
+    LaunchedEffect(loadedSession != null) {
+        if (loadedSession == null) return@LaunchedEffect
+        while (isActive) {
+            delay(15_000)
+            if (player.isPlaying) {
+                val posSec = (player.currentPosition / 1000).toInt()
+                val durSec = (player.duration.takeIf { it != C.TIME_UNSET } ?: 0L).let { (it / 1000).toInt() }
+                viewModel.reportProgress(posSec, durSec)
+            }
+            viewModel.remintIfNeeded()
+        }
+    }
+
+    // Player error and natural-end listener. rememberUpdatedState so the listener (added once,
+    // for the player's lifetime) always calls the latest onWatch/viewModel without needing to
+    // be re-added on every recomposition.
+    val currentOnWatch = rememberUpdatedState(onWatch)
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                viewModel.onPlayerError(error.message ?: "Playback error")
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    val nextEpisodeId = (viewModel.uiState.value as? PlayerUiState.Loaded)?.session?.nextEpisodeId
+                    nextEpisodeId?.let { currentOnWatch.value("episode", it) }
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+
+    var selectedSubtitleIndex by remember(loadedSession?.id) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(selectedSubtitleIndex, loadedSession?.id) {
+        val session = loadedSession ?: return@LaunchedEffect
+        val params = if (selectedSubtitleIndex == null) {
+            player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        } else {
+            val track = session.subtitles[selectedSubtitleIndex!!]
+            player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setPreferredTextLanguage(track.language)
+                .build()
+        }
+        player.trackSelectionParameters = params
+    }
+
+    val playPauseFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(loadedSession != null) {
+        if (loadedSession != null) runCatching { playPauseFocusRequester.requestFocus() }
+    }
+
+    // Controls auto-hide after 4s of inactivity, reappearing on any key press. While hidden,
+    // the press that reveals them is consumed for that alone — it does not also seek or
+    // toggle play/pause, matching the standard TV-player convention (Netflix, YouTube TV).
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableStateOf(0) }
+    LaunchedEffect(interactionTick) {
+        controlsVisible = true
+        delay(4_000)
+        controlsVisible = false
+    }
+
+    // onPreviewKeyEvent, not onKeyEvent: key events reach the *focused* node (the Play/Pause
+    // button below) before they bubble up to an ancestor's onKeyEvent — by the time a plain
+    // onKeyEvent here saw a Center press, the Button would already have handled it as a click.
+    // onPreviewKeyEvent tunnels root-to-leaf, so this root Box sees every press first and can
+    // genuinely swallow a "reveal" press before the focused control ever reacts to it.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Night)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (!controlsVisible) {
+                    interactionTick++
+                    return@onPreviewKeyEvent true
+                }
+                when (event.key) {
+                    Key.DirectionLeft -> {
+                        player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0))
+                        interactionTick++
+                        true
+                    }
+                    Key.DirectionRight -> {
+                        player.seekTo(player.currentPosition + 10_000)
+                        interactionTick++
+                        true
+                    }
+                    else -> {
+                        interactionTick++
+                        false
+                    }
+                }
+            },
+    ) {
+        AndroidView(
+            factory = {
+                PlayerView(context).apply {
+                    useController = false
+                    this.player = player
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        when (val current = state) {
+            is PlayerUiState.Loading -> PlayerLoading()
+            is PlayerUiState.Error -> PlayerError(message = current.message, onRetry = viewModel::load)
+            is PlayerUiState.Loaded -> {
+                // Always composed — never conditionally removed — so the Play/Pause button
+                // stays focused and mounted even while "hidden". If it were wrapped in
+                // if (controlsVisible) instead, hiding it would leave nothing focused at all,
+                // and the onPreviewKeyEvent above would have no focused node to tunnel through,
+                // silently breaking "press anything to reveal controls". alpha(0f) hides it
+                // visually while keeping focus and input routing intact; onPreviewKeyEvent
+                // already consumes every key while hidden, so the invisible button can't be
+                // accidentally triggered either.
+                PlayerOverlay(
+                    session = current.session,
+                    isPlaying = isPlaying,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    showNextEpisode = viewModel.shouldShowNextEpisodePrompt(
+                        (positionMs / 1000).toInt(),
+                        (durationMs / 1000).toInt(),
+                    ),
+                    subtitleTracks = current.session.subtitles,
+                    selectedSubtitleIndex = selectedSubtitleIndex,
+                    playPauseFocusRequester = playPauseFocusRequester,
+                    onPlayPause = { if (player.isPlaying) player.pause() else player.play() },
+                    onSelectSubtitle = { selectedSubtitleIndex = it },
+                    onPlayNextEpisode = {
+                        current.session.nextEpisodeId?.let { onWatch("episode", it) }
+                    },
+                    modifier = Modifier.alpha(if (controlsVisible) 1f else 0f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerLoading() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text = "Loading…", color = Bone, fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun PlayerError(message: String, onRetry: () -> Unit) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+
+    Box(modifier = Modifier.fillMaxSize().padding(48.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text = "Couldn't play this", color = Bone, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = message, color = Ash, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
+            Button(onClick = onRetry, modifier = Modifier.focusRequester(focusRequester)) {
+                Text(text = "Try again")
+            }
+        }
+    }
+}
