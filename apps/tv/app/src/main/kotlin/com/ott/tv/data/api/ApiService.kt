@@ -64,6 +64,11 @@ interface ApiService {
     @DELETE("watchlist/{titleId}")
     suspend fun removeFromWatchlist(@Path("titleId") titleId: String)
 
+    /** Flat, not Paginated<TitleCard> — the API returns the whole watchlist in one
+     *  response, unlike catalog/browse's cursor-paginated shape. */
+    @GET("watchlist")
+    suspend fun watchlist(): List<TitleCard>
+
     @POST("playback/{kind}/{id}")
     suspend fun createPlaybackSession(@Path("kind") kind: String, @Path("id") id: String): PlaybackSession
 

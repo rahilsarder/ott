@@ -60,6 +60,7 @@ private class FakeApiService(
     ): BrowseResponse = TODO("unused")
 
     override suspend fun search(q: String): SearchResponse = TODO("unused")
+    override suspend fun watchlist(): List<TitleCard> = TODO("unused")
 }
 
 class HomeViewModelTest {

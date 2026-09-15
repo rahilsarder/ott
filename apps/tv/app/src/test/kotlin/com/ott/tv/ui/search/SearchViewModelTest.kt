@@ -60,6 +60,7 @@ private class FakeApiService(
     override suspend fun removeFromWatchlist(titleId: String) = TODO("unused")
     override suspend fun createPlaybackSession(kind: String, id: String): PlaybackSession = TODO("unused")
     override suspend fun reportProgress(body: HeartbeatRequest) = TODO("unused")
+    override suspend fun watchlist(): List<TitleCard> = TODO("unused")
 }
 
 class SearchViewModelTest {
