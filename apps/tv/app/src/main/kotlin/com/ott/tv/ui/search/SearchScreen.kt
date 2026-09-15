@@ -30,7 +30,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.Text
 import com.ott.tv.ui.nav.NavRailContentInset
 import com.ott.tv.ui.search.components.SearchKeyboard
-import com.ott.tv.ui.search.components.SearchResultsGrid
+import com.ott.tv.ui.components.TitleGrid
 import com.ott.tv.ui.theme.Ash
 import com.ott.tv.ui.theme.Bone
 import com.ott.tv.ui.theme.Brass
@@ -98,7 +98,7 @@ fun SearchScreen(
                     is SearchUiState.Error -> Hint(current.message)
                     is SearchUiState.Results -> when {
                         current.titles.isNotEmpty() ->
-                            SearchResultsGrid(titles = current.titles, onTitleClick = onTitleClick)
+                            TitleGrid(titles = current.titles, onTitleClick = onTitleClick)
                         current.isSearching -> Hint("Searching…")
                         else -> Hint("No results for \"${current.query}\".")
                     }
