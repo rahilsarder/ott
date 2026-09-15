@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -76,14 +77,16 @@ fun NavigableMenu(
         mutableStateOf(selectedRowIndex.coerceIn(0, rowCount - 1))
     }
 
-    // Retried across frames rather than attempted once: the rows compose in the same frame this
-    // effect first runs, and a single attempt lost that race often enough to make the menus feel
-    // random. Bails out as soon as one attempt sticks.
+    // requestFocus() not throwing is not proof it stuck — confirmed live that it can report
+    // success while real focus stays exactly where it was (the underlying screen), leaving the
+    // menu showing but visually unfocused and every D-pad press moving the screen behind it
+    // instead. Tracked here from the dialog's own onFocusChanged, which reflects what actually
+    // happened, and retried every frame (well past the old fixed-10 budget) until it does.
+    var dialogHasFocus by remember(rowCount) { mutableStateOf(false) }
     LaunchedEffect(rowCount) {
-        repeat(10) {
-            if (runCatching { rowRequesters[focusedRowIndex].requestFocus() }.isSuccess) {
-                return@LaunchedEffect
-            }
+        repeat(60) {
+            if (dialogHasFocus) return@LaunchedEffect
+            runCatching { rowRequesters[focusedRowIndex].requestFocus() }
             withFrameNanos { }
         }
     }
@@ -94,6 +97,7 @@ fun NavigableMenu(
             .padding(48.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(Night2)
+            .onFocusChanged { dialogHasFocus = it.hasFocus }
             .dismissOnBack(onDismiss)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
