@@ -95,7 +95,7 @@ private fun ProfileTile(profile: Profile, onClick: () -> Unit) {
     }
 }
 
-private fun avatarColor(key: String): Color = when (key) {
+internal fun avatarColor(key: String): Color = when (key) {
     "red" -> Color(0xFFB4553F)
     "blue" -> Color(0xFF4E7BA6)
     "green" -> Color(0xFF7FA86B)
