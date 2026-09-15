@@ -73,6 +73,14 @@ private val PLAYBACK_SPEEDS = listOf(
     "2x" to 2f,
 )
 
+/** Which popup the overlay is showing, if any.
+ *
+ *  Deliberately hoisted to PlayerScreen rather than kept private here: onPreviewKeyEvent tunnels
+ *  root-to-leaf, so PlayerScreen's root Box sees every D-pad press before the menu does. Without
+ *  knowing a menu is up, that root handler swallowed Up for its own "hide the controls" shortcut
+ *  — which both stole the key the menu needed and faded the menu out along with the controls. */
+enum class PlayerMenu { Subtitles, Speed }
+
 /** The whole visible control layer over the video surface — title, transport controls,
  *  progress, subtitle/speed menus, and the next-episode prompt. Purely driven by the state and
  *  callbacks it's given; PlayerScreen owns all the ExoPlayer calls behind those callbacks. */
@@ -86,7 +94,9 @@ fun PlayerOverlay(
     subtitleTracks: List<PlaybackTrack>,
     selectedSubtitleIndex: Int?,
     playbackSpeed: Float,
+    openMenu: PlayerMenu?,
     playPauseFocusRequester: FocusRequester,
+    onMenuChange: (PlayerMenu?) -> Unit,
     onPlayPause: () -> Unit,
     onSkipBack: () -> Unit,
     onSkipForward: () -> Unit,
@@ -95,9 +105,6 @@ fun PlayerOverlay(
     onPlayNextEpisode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var subtitleMenuOpen by remember { mutableStateOf(false) }
-    var speedMenuOpen by remember { mutableStateOf(false) }
-
     // The control row drives its own left/right focus order directly, instead of relying on
     // Compose's default geometric focus search — confirmed live that search got permanently
     // stuck on the skip-forward button and never reached Speed (tv-material3's IconButton scales
@@ -204,7 +211,7 @@ fun PlayerOverlay(
                 }
                 if (hasSubtitles) {
                     IconButton(
-                        onClick = { subtitleMenuOpen = true },
+                        onClick = { onMenuChange(PlayerMenu.Subtitles) },
                         modifier = Modifier
                             .focusRequester(subtitlesFocusRequester)
                             .onFocusChanged { if (it.isFocused) focusedButtonIndex = 3 },
@@ -213,7 +220,7 @@ fun PlayerOverlay(
                     }
                 }
                 IconButton(
-                    onClick = { speedMenuOpen = true },
+                    onClick = { onMenuChange(PlayerMenu.Speed) },
                     modifier = Modifier
                         .focusRequester(speedFocusRequester)
                         .onFocusChanged { if (it.isFocused) focusedButtonIndex = buttonRequesters.lastIndex },
@@ -223,26 +230,26 @@ fun PlayerOverlay(
             }
         }
 
-        if (subtitleMenuOpen) {
+        if (openMenu == PlayerMenu.Subtitles) {
             SubtitleMenu(
                 tracks = subtitleTracks,
                 selectedIndex = selectedSubtitleIndex,
                 onSelect = { index ->
                     onSelectSubtitle(index)
-                    subtitleMenuOpen = false
+                    onMenuChange(null)
                 },
-                onDismiss = { subtitleMenuOpen = false },
+                onDismiss = { onMenuChange(null) },
             )
         }
 
-        if (speedMenuOpen) {
+        if (openMenu == PlayerMenu.Speed) {
             SpeedMenu(
                 selectedSpeed = playbackSpeed,
                 onSelect = { speed ->
                     onSelectSpeed(speed)
-                    speedMenuOpen = false
+                    onMenuChange(null)
                 },
-                onDismiss = { speedMenuOpen = false },
+                onDismiss = { onMenuChange(null) },
             )
         }
 

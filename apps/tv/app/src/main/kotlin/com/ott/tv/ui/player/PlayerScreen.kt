@@ -40,6 +40,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
+import com.ott.tv.ui.player.components.PlayerMenu
 import com.ott.tv.ui.player.components.PlayerOverlay
 import com.ott.tv.ui.theme.Ash
 import com.ott.tv.ui.theme.Bone
@@ -152,13 +153,19 @@ fun PlayerScreen(
         if (loadedSession != null) runCatching { playPauseFocusRequester.requestFocus() }
     }
 
+    var openMenu by remember { mutableStateOf<PlayerMenu?>(null) }
+
     // Controls auto-hide after 4s of inactivity, reappearing on any key press. While hidden,
     // the press that reveals them is consumed for that alone — it does not also seek or
     // toggle play/pause, matching the standard TV-player convention (Netflix, YouTube TV).
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableStateOf(0) }
-    LaunchedEffect(interactionTick) {
+    LaunchedEffect(interactionTick, openMenu) {
         controlsVisible = true
+        // Pinned open while a menu is up: the menus render inside the overlay, so letting the
+        // timer run would fade out the very list the viewer is reading. Closing the menu
+        // re-runs this effect, which restarts the 4s countdown from that moment.
+        if (openMenu != null) return@LaunchedEffect
         delay(4_000)
         controlsVisible = false
     }
@@ -179,6 +186,12 @@ fun PlayerScreen(
             .background(Night)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                // An open menu owns every key: Up/Down for its own row navigation, Back for its
+                // own dismissOnBack. This Box is an ancestor of the menu and onPreviewKeyEvent
+                // tunnels root-to-leaf, so without this the Up branch below would eat Up before
+                // the menu ever saw it — and blank the menu along with the controls, which is
+                // exactly what "only Down works, Up collapses everything" was.
+                if (openMenu != null) return@onPreviewKeyEvent false
                 // Never swallow Back, even while "revealing" — it must always reach the
                 // NavHost so it can pop back to the previous screen. Found live: with this
                 // check missing, a Back press while controls were hidden only revealed them
@@ -233,7 +246,9 @@ fun PlayerScreen(
                     subtitleTracks = current.session.subtitles,
                     selectedSubtitleIndex = selectedSubtitleIndex,
                     playbackSpeed = playbackSpeed,
+                    openMenu = openMenu,
                     playPauseFocusRequester = playPauseFocusRequester,
+                    onMenuChange = { openMenu = it },
                     onPlayPause = { if (player.isPlaying) player.pause() else player.play() },
                     onSkipBack = { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) },
                     onSkipForward = { player.seekTo(player.currentPosition + 10_000) },
