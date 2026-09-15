@@ -90,6 +90,16 @@ class SessionRepository @Inject constructor(
         return profile
     }
 
+    /** Returns to the "Who's watching?" picker without touching tokens or signing
+     *  out — OttNavGraph's root gate falls back to ProfilePickerScreen as soon as
+     *  profile is null. Also clears the persisted active-profile id: without that,
+     *  a restart before picking a new profile would silently restore the one the
+     *  viewer just left, exactly as applyApprovedPairing resets it on a fresh login. */
+    fun clearProfile() {
+        tokenStore.activeProfileId = null
+        _state.value = _state.value.copy(profile = null)
+    }
+
     suspend fun signOut() {
         val refreshToken = tokenStore.refreshToken
         if (refreshToken != null) {
