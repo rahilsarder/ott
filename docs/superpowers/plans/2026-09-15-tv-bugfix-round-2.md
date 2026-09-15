@@ -97,7 +97,12 @@ There is a third, quieter instance of the same bug: the 4-second auto-hide timer
 
 Timing context from `PlayerViewModel.shouldShowNextEpisodePrompt`: the prompt shows only for the final `creditsLeadSec` (default **60s**) of an episode, and only when `session.nextEpisodeId != null`. Movies never see it.
 
-**Design decision — read this before implementing Task 3.** The 2-second left-to-right fill specified below is an **entrance/attention animation, not an auto-advance countdown.** Rationale: `PlayerScreen` already auto-advances to the next episode on `Player.STATE_ENDED`, so a countdown here would duplicate that and would cut the credits off 2 seconds in. The fill draws the eye — which is the "alert" that is missing — and the button then waits to be pressed. If the user actually wants a countdown that auto-plays when the bar fills, that is a different behaviour; stop and confirm before building it.
+**Design decision — confirmed with the user, do not reinterpret it.** Advancing to the next episode is **always a manual act**. Specifically:
+
+- The 2-second left-to-right fill is an **entrance animation on the pill, not a countdown**. When it finishes, the pill is simply filled and clickable. Nothing happens on its own.
+- **The existing end-of-episode auto-advance must be removed.** `PlayerScreen`'s `Player.Listener` currently calls `onWatch("episode", …)` on `Player.STATE_ENDED`, which skips to the next episode by itself. The user's words: *"I don't want the player to auto skip to next episode as we don't have exact timing for all the contents. Viewer will always manually do so."* Task 3 Step 5 deletes it.
+
+After this round there is exactly one route to the next episode: the viewer pressing OK on the prompt. When an episode reaches its end the player stops there and waits, with the prompt still on screen (`shouldShowNextEpisodePrompt` stays true at the end, since `durationSec - positionSec` is 0, which is `<= leadSec`).
 
 ### Not in scope
 
@@ -479,7 +484,7 @@ Fixes bug 2. Re-read the **Design decision** note in Findings C before starting:
 **Files:**
 - Create: `apps/tv/app/src/main/kotlin/com/ott/tv/ui/player/components/NextEpisodePrompt.kt`
 - Modify: `apps/tv/app/src/main/kotlin/com/ott/tv/ui/player/components/PlayerOverlay.kt` (delete the old prompt block and its two now-unused parameters)
-- Modify: `apps/tv/app/src/main/kotlin/com/ott/tv/ui/player/PlayerScreen.kt` (render the new prompt outside the fade layer, route OK to it)
+- Modify: `apps/tv/app/src/main/kotlin/com/ott/tv/ui/player/PlayerScreen.kt` (render the new prompt outside the fade layer, route OK to it, and drop the `STATE_ENDED` auto-advance)
 
 **Interfaces:**
 - Consumes: `PlayerMenu`, `openMenu`, and the key-handler shape from Task 2.
@@ -764,14 +769,44 @@ The prompt outlives the controls, so an OK press aimed at it would otherwise be 
 
 The handler's final order is therefore: `KeyDown` filter → `openMenu` → `Back` → prompt OK → reveal-if-hidden → Up-to-hide → default.
 
-- [ ] **Step 5: Compile and run the unit suite**
+- [ ] **Step 5: Remove the end-of-episode auto-advance**
+
+The prompt is now the only way to the next episode, so the player must stop advancing on its own. In `PlayerScreen.kt`, replace the whole error/natural-end listener block with an error-only listener:
+
+```kotlin
+    // Player error listener, added once for the player's lifetime.
+    //
+    // It used to also advance to the next episode on STATE_ENDED. That is deliberately gone:
+    // the content does not carry reliable end timing, so the player must never move on by
+    // itself — the viewer always chooses, via the next-episode prompt, which stays on screen
+    // once an episode reaches its end.
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                viewModel.onPlayerError(error.message ?: "Playback error")
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+```
+
+That deletes the `val currentOnWatch = rememberUpdatedState(onWatch)` line above it, which was only there to keep the listener's `onWatch` reference fresh. Also delete its now-unused import:
+
+```kotlin
+import androidx.compose.runtime.rememberUpdatedState
+```
+
+Keep the `onWatch` parameter itself — `NextEpisodePrompt`'s `onPlay` still calls it. Keep the `Player` and `PlaybackException` imports; the error listener still uses both.
+
+- [ ] **Step 6: Compile and run the unit suite**
 
 ```bash
 cd apps/tv && export JAVA_HOME=/opt/homebrew/opt/openjdk@17 && ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --console=plain
 ```
 Expected: `BUILD SUCCESSFUL` for both. If the compiler reports an unused-parameter or unresolved-reference error in `PlayerOverlay.kt`, a call-site argument was missed in Step 2 — fix it there rather than re-adding the parameter.
 
-- [ ] **Step 6: Verify on the device**
+- [ ] **Step 7: Verify on the device**
 
 The prompt only appears in the **final 60 seconds of an episode that has a next episode**, so movies cannot be used to test it. Pick a series, open an episode that is not the last of its season, and seek to near the end. Fastest route: start playback, then hold the skip-forward button (rightmost-but-one in the control row) until the elapsed time is within a minute of the total shown at the right of the progress bar.
 
@@ -782,8 +817,9 @@ Verify:
 3. **OK plays the next episode while the controls are hidden.** From that state press OK once. The next episode must start (title at the top left changes). This is the Step 4 fix — if instead the controls merely reappear, `nextEpisodeFocused` is not being set, which almost certainly means `onFocusChanged` is reading `isFocused` instead of `hasFocus`.
 4. **It does not hijack the whole remote.** Re-run to the prompt, and this time press Left. The controls must come back up and focus must move into the control row; the card stays visible.
 5. **Both labels stay readable throughout the fill.** Screenshot mid-sweep and confirm "Up next" and "Play next episode" are legible over the Brass wash.
+6. **The player never advances by itself.** Let the episode run all the way to its end without touching the remote, then wait ~10 seconds. It must stop there with the prompt still on screen — it must **not** load the next episode. Then press OK and confirm the next episode starts. This is the Step 5 change; if it jumps on its own, the `STATE_ENDED` branch was not fully removed.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add apps/tv/app/src/main/kotlin/com/ott/tv/ui/player/components/NextEpisodePrompt.kt \
@@ -805,8 +841,10 @@ than a child, sweeps a Brass fill left to right over two seconds as it
 arrives, takes focus so OK plays the next episode without hunting for
 it, and stays put once the controls fade.
 
-The sweep is an entrance animation, not a countdown: playback already
-auto-advances on STATE_ENDED, so nothing here cuts the credits short.
+The sweep is an entrance animation, not a countdown, and the player no
+longer advances on STATE_ENDED either: the content does not carry
+reliable end timing, so moving to the next episode is now always the
+viewer's own choice.
 ```
 
 ---
@@ -844,7 +882,7 @@ Give each screen ~7s to load, and screenshot at each checkpoint.
 - **Title detail:** open a series. Season chips still show Brass when selected and are still readable.
 - **Player, no menu:** Up hides the controls; any key brings them back; the reveal press does nothing else.
 - **Player, menus:** Speed and Subtitles both navigate up and down, survive 10s idle, and close on Back without exiting the player.
-- **Player, next episode:** as Task 3 Step 6.
+- **Player, next episode:** as Task 3 Step 7, including check 6 — an episode that runs to its end must stop and wait rather than loading the next one by itself.
 
 - [ ] **Step 3: Confirm the log is clean**
 
@@ -869,4 +907,6 @@ Summarise for the user: which of the three reported bugs are confirmed fixed on 
 
 **Type consistency.** `PlayerMenu` is defined in Task 2 and consumed by name in Tasks 2 and 3. `NextEpisodePrompt(onPlay, onFocusChanged, modifier)` is declared in Task 3's Interfaces block and matches its definition and its call site. `openMenu`/`onMenuChange` appear in `PlayerOverlay`'s signature, at its call site, and in the key handler with the same names and types. `nextEpisodeFocused` is declared in Task 3 Step 3 and read in Task 3 Step 4. Task 3 removes `showNextEpisode`/`onPlayNextEpisode` from `PlayerOverlay` and correspondingly drops them from the call site it rewrites in full.
 
-**Known risk to watch.** Task 3 makes the prompt take focus during the last 60 seconds of an episode. That is intentional and matches Netflix, but it does mean an OK press in that window plays the next episode rather than toggling pause. The prompt is visibly focused when that is true, so it should read correctly — but if it feels wrong on the device, the fix is to drop the auto-focus `LaunchedEffect` from `NextEpisodePrompt` and reach the button with the D-pad instead.
+**Behaviour change beyond the three bugs.** Task 3 Step 5 removes the end-of-episode auto-advance. This is deliberate and was confirmed with the user, but it is the one change here that alters something which was previously working as designed, so call it out when reporting the round as done.
+
+**Known risk to watch.** Task 3 makes the prompt take focus during the last 60 seconds of an episode. That is intentional and matches Netflix, but it does mean an OK press in that window plays the next episode rather than toggling pause. The prompt is visibly focused when that is true, so it should read correctly — but if it feels wrong on the device, the fix is to drop the auto-focus `LaunchedEffect` from `NextEpisodePrompt` and reach the button with the D-pad instead. Do **not** "fix" it by restoring any form of automatic advance.
