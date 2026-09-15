@@ -45,6 +45,7 @@ import androidx.tv.material3.rememberDrawerState
 import com.ott.tv.ui.browse.BrowseScreen
 import com.ott.tv.ui.home.HomeScreen
 import com.ott.tv.ui.player.PlayerScreen
+import com.ott.tv.ui.search.SearchScreen
 import com.ott.tv.ui.stubs.StubScreen
 import com.ott.tv.ui.theme.Bone
 import com.ott.tv.ui.theme.Brass
@@ -255,7 +256,9 @@ private fun AppNavHost(navController: NavHostController, contentFocusRequester: 
         composable(Destination.Series.route) {
             BrowseScreen(lockedType = "SERIES", screenTitle = "Series", onTitleClick = { slug -> navController.navigate(titleRoute(slug)) })
         }
-        composable(Destination.Search.route) { StubScreen(title = "Search") }
+        composable(Destination.Search.route) {
+            SearchScreen(onTitleClick = { slug -> navController.navigate(titleRoute(slug)) })
+        }
         composable(
             route = TITLE_ROUTE,
             arguments = listOf(navArgument("slug") { type = NavType.StringType }),
