@@ -156,6 +156,15 @@ private fun NavigationDrawerScope.NavRail(
                             launchSingleTop = true
                         }
                     }
+                    // Closing the drawer here, rather than only relying on the focus-based
+                    // auto-close, is what makes clicking the currently selected destination
+                    // actually close it. That branch above is a no-op (same route, so no
+                    // navigate() call), so no content change ever happens to move focus out of
+                    // the drawer's subtree — confirmed live that opening the rail and clicking
+                    // whichever destination it opened on left it stuck open with no way out
+                    // except pressing Right manually.
+                    drawerState.setValue(DrawerValue.Closed)
+                    contentFocusRequester.requestFocus()
                 },
                 // Explicit colors, not tv-material3's defaults: focusedContainerColor defaults to
                 // a near-white inverseSurface while selectedContainerColor is a barely-visible
@@ -193,7 +202,13 @@ private fun NavigationDrawerScope.NavRail(
         // layout does not shift when they land.
         NavigationDrawerItem(
             selected = false,
-            onClick = { },
+            // Same fix as the destinations above: this item is a no-op today, so without an
+            // explicit close here it left the rail stuck open exactly like clicking the
+            // currently selected destination did.
+            onClick = {
+                drawerState.setValue(DrawerValue.Closed)
+                contentFocusRequester.requestFocus()
+            },
             colors = NavigationDrawerItemDefaults.colors(
                 containerColor = Color.Transparent,
                 contentColor = Bone,
@@ -258,7 +273,22 @@ private fun AppNavHost(navController: NavHostController, contentFocusRequester: 
             ),
         ) {
             PlayerScreen(
-                onWatch = { kind, id -> navController.navigate(watchRoute(kind, id)) },
+                // Replaces the current player entry instead of stacking a new one on top of
+                // it — every other onWatch in this graph is a first entry into the player (from
+                // Home or Title Detail) and pushes normally, but this one fires on every
+                // next-episode transition. Without popUpTo here, watching N episodes back to
+                // back pushed N player entries, so Back stepped through every previously
+                // watched episode's player one at a time before ever reaching Title Detail —
+                // confirmed live. popUpTo(WATCH_ROUTE, inclusive = true) pops that single
+                // player entry (a no-op the first time, since there isn't one yet) before
+                // pushing the new one, so there is always at most one player entry on the
+                // stack and Back from the player always goes straight back to wherever
+                // playback was actually started from.
+                onWatch = { kind, id ->
+                    navController.navigate(watchRoute(kind, id)) {
+                        popUpTo(WATCH_ROUTE) { inclusive = true }
+                    }
+                },
             )
         }
     }
