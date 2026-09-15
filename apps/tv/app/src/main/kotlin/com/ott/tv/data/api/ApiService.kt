@@ -12,6 +12,7 @@ import com.ott.tv.data.model.Paginated
 import com.ott.tv.data.model.PlaybackSession
 import com.ott.tv.data.model.Profile
 import com.ott.tv.data.model.RefreshRequest
+import com.ott.tv.data.model.SearchResponse
 import com.ott.tv.data.model.TitleCard
 import com.ott.tv.data.model.TitleDetail
 import com.ott.tv.data.model.WatchlistRequest
@@ -78,4 +79,10 @@ interface ApiService {
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int = 36,
     ): BrowseResponse
+
+    /** Retrofit URL-encodes @Query values, so `q` is passed through raw — do not
+     *  pre-encode it. The server ignores anything shorter than two characters, and
+     *  SearchViewModel does not call this below that length either. */
+    @GET("search")
+    suspend fun search(@Query("q") q: String): SearchResponse
 }
