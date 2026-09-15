@@ -1,9 +1,11 @@
 package com.ott.tv.ui.nav
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -31,7 +33,10 @@ enum class Destination(val route: String, val label: String, val icon: ImageVect
     Live("live", "Live", Icons.Filled.LiveTv),
     Movies("movies", "Movies", Icons.Filled.Movie),
     Series("series", "Series", Icons.Filled.VideoLibrary),
+    Watchlist("watchlist", "Watchlist", Icons.Filled.Bookmark),
     Search("search", "Search", Icons.Filled.Search),
+    /** Rendered separately, pinned to the rail's bottom — see NavRail. */
+    Profile("profile", "Profile", Icons.Filled.Person),
 }
 
 /** Title detail takes a slug. */

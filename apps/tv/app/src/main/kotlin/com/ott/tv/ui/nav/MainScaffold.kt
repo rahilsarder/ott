@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,8 +43,10 @@ import androidx.tv.material3.rememberDrawerState
 import com.ott.tv.ui.browse.BrowseScreen
 import com.ott.tv.ui.home.HomeScreen
 import com.ott.tv.ui.player.PlayerScreen
+import com.ott.tv.ui.profiles.ProfileScreen
 import com.ott.tv.ui.search.SearchScreen
 import com.ott.tv.ui.stubs.StubScreen
+import com.ott.tv.ui.watchlist.WatchlistScreen
 import com.ott.tv.ui.theme.Bone
 import com.ott.tv.ui.theme.Brass
 import com.ott.tv.ui.theme.BrassHot
@@ -147,6 +147,12 @@ private fun NavigationDrawerScope.NavRail(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Destination.entries.forEach { destination ->
+            // Keeps Profile visually pinned to the rail's bottom, same as before it
+            // was a real destination — everything else about rendering it is now
+            // identical to every other item, so one Spacer is the only special case.
+            if (destination == Destination.Profile) {
+                Spacer(modifier = Modifier.weight(1f))
+            }
             val isSelected = currentRoute == destination.route
             NavigationDrawerItem(
                 selected = isSelected,
@@ -195,36 +201,6 @@ private fun NavigationDrawerScope.NavRail(
                 Text(text = destination.label)
             }
         }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        // Focusable but inert this milestone — profile switching and sign-out
-        // belong to a later settings pass. Present now so the rail's final
-        // layout does not shift when they land.
-        NavigationDrawerItem(
-            selected = false,
-            // Same fix as the destinations above: this item is a no-op today, so without an
-            // explicit close here it left the rail stuck open exactly like clicking the
-            // currently selected destination did.
-            onClick = {
-                drawerState.setValue(DrawerValue.Closed)
-                contentFocusRequester.requestFocus()
-            },
-            colors = NavigationDrawerItemDefaults.colors(
-                containerColor = Color.Transparent,
-                contentColor = Bone,
-                inactiveContentColor = Bone,
-                focusedContainerColor = Brass,
-                focusedContentColor = Night,
-                pressedContainerColor = BrassHot,
-                pressedContentColor = Night,
-            ),
-            leadingContent = {
-                Icon(imageVector = Icons.Filled.Person, contentDescription = null)
-            },
-        ) {
-            Text(text = "Profile")
-        }
     }
 }
 
@@ -258,6 +234,12 @@ private fun AppNavHost(navController: NavHostController, contentFocusRequester: 
         }
         composable(Destination.Search.route) {
             SearchScreen(onTitleClick = { slug -> navController.navigate(titleRoute(slug)) })
+        }
+        composable(Destination.Watchlist.route) {
+            WatchlistScreen(onTitleClick = { slug -> navController.navigate(titleRoute(slug)) })
+        }
+        composable(Destination.Profile.route) {
+            ProfileScreen()
         }
         composable(
             route = TITLE_ROUTE,
