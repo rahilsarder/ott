@@ -141,6 +141,13 @@ fun MenuRow(label: String, selected: Boolean, onClick: () -> Unit, modifier: Mod
             pressedContainerColor = Brass,
             pressedContentColor = Night,
         ),
+        // No focus scale. tv-material3 defaults focusedScale to 1.1f, which is right for a
+        // free-standing card but wrong for a full-width row: scale is a draw-time transform
+        // about the centre, so a row this wide grows ~85px past each edge of the menu and drags
+        // its left-aligned label out past the dialog's clip bounds. Confirmed live — a focused
+        // "Thriller (4119)" rendered as "ller (4119)", and a focused "All" vanished entirely.
+        // The Brass container already signals focus perfectly well without it.
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(4.dp)),
