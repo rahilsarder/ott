@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -32,6 +33,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.tv.material3.DrawerState
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.Icon
 import androidx.tv.material3.ModalNavigationDrawer
@@ -91,7 +93,7 @@ fun MainScaffold() {
         drawerState = drawerState,
         drawerContent = {
             if (!isPlayerRoute) {
-                NavRail(navController = navController, contentFocusRequester = contentFocusRequester)
+                NavRail(navController = navController, contentFocusRequester = contentFocusRequester, drawerState = drawerState)
             }
         },
     ) {
@@ -101,19 +103,31 @@ fun MainScaffold() {
 
 /** NavigationDrawerItem is an extension on NavigationDrawerScope, so this carries
  *  that receiver rather than being a plain composable. */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun NavigationDrawerScope.NavRail(
     navController: NavHostController,
     contentFocusRequester: FocusRequester,
+    drawerState: DrawerState,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    // Restores focus to the CURRENT destination when the rail opens, not wherever it last was
-    // (which defaulted to the last item, Profile) — confirmed live that opening the rail landed
-    // focus on Profile, so Down appeared to do nothing and the rail felt stuck/broken.
+    // Restores focus to the CURRENT destination when the rail opens, not wherever it last was.
+    // focusRestorer's declarative onEnter fallback was tried first but lost to directional
+    // (spatial) entry search every time — confirmed live that opening the rail from Home
+    // landed focus on whichever item happened to sit closest, vertically, to the button that
+    // had focus in the content area, never on the selected destination itself. Driving it
+    // imperatively after the drawer opens — the same retry-loop pattern already used for
+    // NavigableMenu and the player's play/pause button — reliably wins because it runs after
+    // that automatic entry has already resolved, not as a competing candidate for it.
     val selectedItemFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(drawerState.currentValue) {
+        if (drawerState.currentValue != DrawerValue.Open) return@LaunchedEffect
+        repeat(10) {
+            if (runCatching { selectedItemFocusRequester.requestFocus() }.isSuccess) return@LaunchedEffect
+            withFrameNanos { }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -128,8 +142,7 @@ private fun NavigationDrawerScope.NavRail(
                     false
                 }
             }
-            .focusGroup()
-            .focusRestorer { selectedItemFocusRequester },
+            .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Destination.entries.forEach { destination ->
