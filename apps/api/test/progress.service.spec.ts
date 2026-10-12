@@ -135,6 +135,28 @@ describe('ProgressService.continueWatching', () => {
     expect(result.map((r) => r.id)).toEqual(['movieC']);
   });
 
+  it('keeps a just-started episode, so a series stays in the rail after moving on to it', async () => {
+    const prisma = makePrisma([
+      watchProgressRow({ titleId: 'series1', episodeId: 'ep2', updatedAt: new Date('2024-01-01'), positionSec: 600, durationSec: 3000 }),
+      watchProgressRow({ titleId: 'series1', episodeId: 'ep3', updatedAt: new Date('2024-01-02'), positionSec: 0, durationSec: 3000 }),
+    ]);
+
+    const result = await new ProgressService(prisma, noopRedis).continueWatching('profile1');
+
+    expect(result.map((r) => r.id)).toEqual(['ep3']);
+    expect(result[0].percent).toBe(0);
+  });
+
+  it('still excludes an episode that has effectively finished', async () => {
+    const prisma = makePrisma([
+      watchProgressRow({ titleId: 'series1', episodeId: 'ep1', updatedAt: new Date(), positionSec: 2990, durationSec: 3000 }),
+    ]);
+
+    const result = await new ProgressService(prisma, noopRedis).continueWatching('profile1');
+
+    expect(result).toEqual([]);
+  });
+
   it('labels an episode entry with its season/episode number and name', async () => {
     const prisma = makePrisma([
       watchProgressRow({

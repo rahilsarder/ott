@@ -73,7 +73,12 @@ export class ProgressService {
     return rows
       .filter((row) => {
         const fraction = row.positionSec / row.durationSec;
-        return fraction > RESUME_MIN_FRACTION && fraction < RESUME_MAX_FRACTION;
+        // An episode counts from its first second. After "Play next episode" the just-opened
+        // episode is the newest row for its series, so the distinct above has already dropped
+        // every earlier one; filtering it out here hid the whole series. Movies keep the floor,
+        // so a few seconds of an accidental click don't put one in the rail.
+        const pastFloor = row.episodeId ? true : fraction > RESUME_MIN_FRACTION;
+        return pastFloor && fraction < RESUME_MAX_FRACTION;
       })
       .slice(0, limit)
       .map((row) => ({
