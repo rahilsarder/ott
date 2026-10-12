@@ -33,6 +33,17 @@ import com.ott.tv.ui.theme.Night
 import com.ott.tv.ui.theme.Night3
 
 /**
+ * Whether the big Play button has anything to do. `resume` alone under-reports:
+ * the API only sets it for a movie once the viewer has in-progress watch history
+ * (packages/shared/src/catalog.ts's pickResume), so a never-started but fully
+ * playable movie would otherwise never get a Play button at all. Mirrors the
+ * `playHref` fallback in apps/web/src/app/title/[slug]/page.tsx. Series don't
+ * need the fallback: the API sets `resume` as soon as any episode has a stream.
+ */
+internal val TitleDetail.isPlayable: Boolean
+    get() = resume != null || (type == "MOVIE" && streamPath != null)
+
+/**
  * Detail's own hero — distinct from Home's HeroSection because the facts row and
  * button set differ (season count instead of duration for series; a Watchlist
  * toggle instead of "More info", since we're already on the info screen). Reuses
@@ -110,13 +121,13 @@ fun TitleDetailHero(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (detail.resume != null) {
+                if (detail.isPlayable) {
                     Button(
                         onClick = onPlay,
                         modifier = Modifier
                             .focusRequester(playFocusRequester)
                             .onFocusChanged { onPlayFocusChanged(it.isFocused) },
-                    ) { Text(text = "Play") }
+                    ) { Text(text = detail.resume?.label ?: "Play") }
                 }
                 Button(
                     onClick = onToggleWatchlist,

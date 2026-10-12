@@ -40,6 +40,7 @@ import com.ott.tv.ui.titledetail.components.PersonCard
 import com.ott.tv.ui.titledetail.components.SeasonSelector
 import com.ott.tv.ui.titledetail.components.TitleDetailHero
 import com.ott.tv.ui.titledetail.components.TitleDetailSkeleton
+import com.ott.tv.ui.titledetail.components.isPlayable
 
 @Composable
 fun TitleDetailScreen(
@@ -56,7 +57,7 @@ fun TitleDetailScreen(
     LaunchedEffect(loadedDetail != null) {
         if (loadedDetail != null) {
             runCatching {
-                if (loadedDetail.resume != null) playFocusRequester.requestFocus() else watchlistFocusRequester.requestFocus()
+                if (loadedDetail.isPlayable) playFocusRequester.requestFocus() else watchlistFocusRequester.requestFocus()
             }
         }
     }
@@ -94,7 +95,17 @@ fun TitleDetailScreen(
                     item(key = "hero") {
                         TitleDetailHero(
                             detail = current.detail,
-                            onPlay = { current.detail.resume?.let { onWatch(it.kind, it.id) } },
+                            onPlay = {
+                                val detail = current.detail
+                                val resume = detail.resume
+                                when {
+                                    resume != null -> onWatch(resume.kind, resume.id)
+                                    // Never-started movie: resume is null even though it's
+                                    // playable (see TitleDetail.isPlayable), so fall back to
+                                    // starting it from the beginning, same as the web app.
+                                    detail.type == "MOVIE" && detail.streamPath != null -> onWatch("movie", detail.id)
+                                }
+                            },
                             onToggleWatchlist = viewModel::toggleWatchlist,
                             playFocusRequester = playFocusRequester,
                             watchlistFocusRequester = watchlistFocusRequester,
