@@ -18,8 +18,15 @@ import com.ott.tv.data.model.SearchResponse
 import com.ott.tv.data.model.TitleCard
 import com.ott.tv.data.model.TitleDetail
 import com.ott.tv.data.model.WatchlistRequest
+import com.ott.tv.data.progress.ProgressReporter
 import com.ott.tv.util.MainDispatcherRule
+import androidx.lifecycle.viewModelScope
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -89,10 +96,18 @@ class PlayerViewModelTest {
     private fun savedStateHandle(kind: String = "movie", id: String = "t1") =
         SavedStateHandle(mapOf("kind" to kind, "id" to id))
 
+    /** Not backgroundScope: advanceUntilIdle() skips work launched there (coroutines-test 1.8). */
+    private fun TestScope.newViewModel(api: FakeApiService) = PlayerViewModel(
+        api,
+        json,
+        ProgressReporter(api, json, CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))),
+        savedStateHandle(),
+    )
+
     @Test
     fun `loads the session into Loaded`() = runTest {
         val api = FakeApiService(sessionResult = { session() })
-        val viewModel = PlayerViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
 
         advanceUntilIdle()
 
@@ -104,7 +119,7 @@ class PlayerViewModelTest {
     @Test
     fun `surfaces a session fetch failure as Error`() = runTest {
         val api = FakeApiService(sessionResult = { throw IOException("boom") })
-        val viewModel = PlayerViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
 
         advanceUntilIdle()
 
@@ -114,7 +129,7 @@ class PlayerViewModelTest {
     @Test
     fun `onPlayerError transitions a loaded session to Error`() = runTest {
         val api = FakeApiService(sessionResult = { session() })
-        val viewModel = PlayerViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
         advanceUntilIdle()
 
         viewModel.onPlayerError("Unsupported stream")
@@ -126,7 +141,7 @@ class PlayerViewModelTest {
     @Test
     fun `reportProgress sends the exact heartbeat payload`() = runTest {
         val api = FakeApiService(sessionResult = { session() })
-        val viewModel = PlayerViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
         advanceUntilIdle()
 
         viewModel.reportProgress(positionSec = 305, durationSec = 3600)
@@ -143,7 +158,7 @@ class PlayerViewModelTest {
     @Test
     fun `reportProgress is skipped for a live session`() = runTest {
         val api = FakeApiService(sessionResult = { session(isLive = true) })
-        val viewModel = PlayerViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
         advanceUntilIdle()
 
         viewModel.reportProgress(positionSec = 10, durationSec = 0)
@@ -156,7 +171,7 @@ class PlayerViewModelTest {
     fun `remintIfNeeded re-fetches when within 60s of expiry`() = runTest {
         val now = 2_000_000_000_000L
         val api = FakeApiService(sessionResult = { session(expiresAt = now + 30_000) })
-        val viewModel = PlayerViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
         advanceUntilIdle()
         assertEquals(1, api.sessionCallCount)
 
@@ -170,7 +185,7 @@ class PlayerViewModelTest {
     fun `remintIfNeeded does nothing when comfortably valid`() = runTest {
         val now = 2_000_000_000_000L
         val api = FakeApiService(sessionResult = { session(expiresAt = now + 600_000) })
-        val viewModel = PlayerViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
         advanceUntilIdle()
         assertEquals(1, api.sessionCallCount)
 
@@ -183,7 +198,7 @@ class PlayerViewModelTest {
     @Test
     fun `shouldShowNextEpisodePrompt is true within the credits lead time for a series`() = runTest {
         val api = FakeApiService(sessionResult = { session(nextEpisodeId = "e2", creditsLeadSec = 45) })
-        val viewModel = PlayerViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
         advanceUntilIdle()
 
         assertTrue(viewModel.shouldShowNextEpisodePrompt(positionSec = 1460, durationSec = 1500))
@@ -193,7 +208,7 @@ class PlayerViewModelTest {
     @Test
     fun `shouldShowNextEpisodePrompt falls back to a 60s default lead time`() = runTest {
         val api = FakeApiService(sessionResult = { session(nextEpisodeId = "e2", creditsLeadSec = null) })
-        val viewModel = PlayerViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
         advanceUntilIdle()
 
         assertTrue(viewModel.shouldShowNextEpisodePrompt(positionSec = 1445, durationSec = 1500))
@@ -203,9 +218,32 @@ class PlayerViewModelTest {
     @Test
     fun `shouldShowNextEpisodePrompt is false when there is no next episode`() = runTest {
         val api = FakeApiService(sessionResult = { session(nextEpisodeId = null) })
-        val viewModel = PlayerViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
         advanceUntilIdle()
 
         assertFalse(viewModel.shouldShowNextEpisodePrompt(positionSec = 1499, durationSec = 1500))
+    }
+
+    @Test
+    fun `a heartbeat still reaches the server after the player's ViewModel is cleared`() = runTest {
+        val api = FakeApiService(sessionResult = { session() })
+        val viewModel = newViewModel(api)
+        advanceUntilIdle()
+
+        viewModel.reportProgress(positionSec = 2990, durationSec = 3039)
+        viewModel.viewModelScope.cancel()
+        advanceUntilIdle()
+
+        assertEquals(1, api.reportedProgress.size)
+        assertEquals(2990, api.reportedProgress.first().positionSec)
+    }
+
+    @Test
+    fun `shouldShowNextEpisodePrompt is false while the duration is still unknown`() = runTest {
+        val api = FakeApiService(sessionResult = { session(nextEpisodeId = "e2") })
+        val viewModel = newViewModel(api)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.shouldShowNextEpisodePrompt(positionSec = 0, durationSec = 0))
     }
 }
