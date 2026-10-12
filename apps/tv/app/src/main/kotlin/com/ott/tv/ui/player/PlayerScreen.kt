@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -56,7 +58,31 @@ fun PlayerScreen(
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val player = remember { ExoPlayer.Builder(context).build() }
-    DisposableEffect(Unit) { onDispose { player.release() } }
+
+    // Reads the player directly rather than the polled position/duration state below, so it is
+    // exact at the moment it runs — including from onDispose, just before release().
+    val reportPosition: () -> Unit = remember(player, viewModel) {
+        {
+            val durationMs = player.duration
+            if (durationMs != C.TIME_UNSET && durationMs > 0) {
+                viewModel.reportProgress((player.currentPosition / 1000).toInt(), (durationMs / 1000).toInt())
+            }
+        }
+    }
+
+    // The final save as the player goes away — Back, or "Play next episode" replacing this
+    // entry. It must run before release(), while the position is still readable.
+    DisposableEffect(Unit) {
+        onDispose {
+            reportPosition()
+            player.release()
+        }
+    }
+
+    // The remote's Home button (anything that backgrounds the app) stops this entry without
+    // disposing it, so onDispose above never runs for it. On an in-app exit both may fire; the
+    // server upserts, so the duplicate is harmless.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { reportPosition() }
 
     // Load a MediaItem whenever the session's manifest changes — either the very first load
     // (uses the server's startPositionSec to resume) or a re-mint (preserves wherever
@@ -111,16 +137,33 @@ fun PlayerScreen(
         }
     }
 
-    // Player error listener, added once for the player's lifetime.
+    // Player listener, added once for the player's lifetime.
     //
     // It used to also advance to the next episode on STATE_ENDED. That is deliberately gone:
     // the content does not carry reliable end timing, so the player must never move on by
     // itself — the viewer always chooses, via the next-episode prompt, which stays on screen
-    // once an episode reaches its end.
+    // once an episode reaches its end. Reaching the end is still *recorded*, below.
     DisposableEffect(player) {
+        var reportedStart = false
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 viewModel.onPlayerError(error.message ?: "Playback error")
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                when {
+                    // Arrival: the first moment real playback starts, so a just-opened episode
+                    // is on record even if the viewer leaves before the 15s tick.
+                    isPlaying && !reportedStart -> {
+                        reportedStart = true
+                        reportPosition()
+                    }
+                    // A deliberate pause, or the very end. Buffering after a seek also turns
+                    // isPlaying off, but with playWhenReady still on — skipped, or every
+                    // skip-forward press would cost a request.
+                    !isPlaying && (!player.playWhenReady || player.playbackState == Player.STATE_ENDED) ->
+                        reportPosition()
+                }
             }
         }
         player.addListener(listener)
