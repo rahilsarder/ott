@@ -13,7 +13,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +39,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
+import com.ott.tv.ui.player.components.NextEpisodePrompt
 import com.ott.tv.ui.player.components.PlayerMenu
 import com.ott.tv.ui.player.components.PlayerOverlay
 import com.ott.tv.ui.theme.Ash
@@ -111,20 +111,16 @@ fun PlayerScreen(
         }
     }
 
-    // Player error and natural-end listener. rememberUpdatedState so the listener (added once,
-    // for the player's lifetime) always calls the latest onWatch/viewModel without needing to
-    // be re-added on every recomposition.
-    val currentOnWatch = rememberUpdatedState(onWatch)
+    // Player error listener, added once for the player's lifetime.
+    //
+    // It used to also advance to the next episode on STATE_ENDED. That is deliberately gone:
+    // the content does not carry reliable end timing, so the player must never move on by
+    // itself — the viewer always chooses, via the next-episode prompt, which stays on screen
+    // once an episode reaches its end.
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 viewModel.onPlayerError(error.message ?: "Playback error")
-            }
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) {
-                    val nextEpisodeId = (viewModel.uiState.value as? PlayerUiState.Loaded)?.session?.nextEpisodeId
-                    nextEpisodeId?.let { currentOnWatch.value("episode", it) }
-                }
             }
         }
         player.addListener(listener)
@@ -154,6 +150,7 @@ fun PlayerScreen(
     }
 
     var openMenu by remember { mutableStateOf<PlayerMenu?>(null) }
+    var nextEpisodeFocused by remember { mutableStateOf(false) }
 
     // Controls auto-hide after 4s of inactivity, reappearing on any key press. While hidden,
     // the press that reveals them is consumed for that alone — it does not also seek or
@@ -197,6 +194,15 @@ fun PlayerScreen(
                 // check missing, a Back press while controls were hidden only revealed them
                 // instead of exiting the player.
                 if (event.key == Key.Back) return@onPreviewKeyEvent false
+                // The prompt stays visible after the controls fade, so an OK press aimed at it
+                // has to reach it rather than being spent revealing chrome the viewer did not
+                // ask for. Scoped to OK only: arrow keys still reveal the controls first, so
+                // navigating away from the prompt never lands focus on an invisible button.
+                if (nextEpisodeFocused &&
+                    (event.key == Key.DirectionCenter || event.key == Key.Enter)
+                ) {
+                    return@onPreviewKeyEvent false
+                }
                 if (!controlsVisible) {
                     interactionTick++
                     return@onPreviewKeyEvent true
@@ -226,6 +232,11 @@ fun PlayerScreen(
             is PlayerUiState.Loading -> PlayerLoading()
             is PlayerUiState.Error -> PlayerError(message = current.message, onRetry = viewModel::load)
             is PlayerUiState.Loaded -> {
+                val showNextEpisode = viewModel.shouldShowNextEpisodePrompt(
+                    (positionMs / 1000).toInt(),
+                    (durationMs / 1000).toInt(),
+                )
+
                 // Always composed — never conditionally removed — so the Play/Pause button
                 // stays focused and mounted even while "hidden". If it were wrapped in
                 // if (controlsVisible) instead, hiding it would leave nothing focused at all,
@@ -239,10 +250,6 @@ fun PlayerScreen(
                     isPlaying = isPlaying,
                     positionMs = positionMs,
                     durationMs = durationMs,
-                    showNextEpisode = viewModel.shouldShowNextEpisodePrompt(
-                        (positionMs / 1000).toInt(),
-                        (durationMs / 1000).toInt(),
-                    ),
                     subtitleTracks = current.session.subtitles,
                     selectedSubtitleIndex = selectedSubtitleIndex,
                     playbackSpeed = playbackSpeed,
@@ -257,11 +264,36 @@ fun PlayerScreen(
                         player.setPlaybackSpeed(speed)
                         playbackSpeed = speed
                     },
-                    onPlayNextEpisode = {
-                        current.session.nextEpisodeId?.let { onWatch("episode", it) }
-                    },
                     modifier = Modifier.alpha(if (controlsVisible) 1f else 0f),
                 )
+
+                // Sibling of the overlay rather than a child of it, and so deliberately outside
+                // that alpha: the prompt has to stay on screen once the controls fade, which is
+                // the state the viewer is actually in while watching.
+                if (showNextEpisode) {
+                    NextEpisodePrompt(
+                        onPlay = { current.session.nextEpisodeId?.let { onWatch("episode", it) } },
+                        onFocusChanged = { nextEpisodeFocused = it },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(48.dp),
+                    )
+                }
+
+                // The prompt takes focus as it arrives, so bring the controls back up with it —
+                // otherwise focus would jump to something invisible. They fade again on the
+                // normal 4s timer while the prompt stays put. On the way back out (a seek
+                // backwards out of the credits window) focus would be left on a node that no
+                // longer exists, so it is handed back to Play/Pause.
+                var promptWasShown by remember { mutableStateOf(false) }
+                LaunchedEffect(showNextEpisode) {
+                    if (showNextEpisode) {
+                        promptWasShown = true
+                        interactionTick++
+                    } else if (promptWasShown) {
+                        promptWasShown = false
+                        nextEpisodeFocused = false
+                        runCatching { playPauseFocusRequester.requestFocus() }
+                    }
+                }
             }
         }
     }

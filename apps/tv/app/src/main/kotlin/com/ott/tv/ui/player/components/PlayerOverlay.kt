@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.ott.tv.data.model.PlaybackSession
 import com.ott.tv.data.model.PlaybackTrack
@@ -47,7 +46,6 @@ import com.ott.tv.ui.components.NavigableMenu
 import com.ott.tv.ui.theme.Ash
 import com.ott.tv.ui.theme.Bone
 import com.ott.tv.ui.theme.Brass
-import com.ott.tv.ui.theme.Night2
 import com.ott.tv.ui.theme.Night3
 
 /** m:ss under an hour, h:mm:ss at or over it — the convention every TV player uses. */
@@ -90,7 +88,6 @@ fun PlayerOverlay(
     isPlaying: Boolean,
     positionMs: Long,
     durationMs: Long,
-    showNextEpisode: Boolean,
     subtitleTracks: List<PlaybackTrack>,
     selectedSubtitleIndex: Int?,
     playbackSpeed: Float,
@@ -102,7 +99,6 @@ fun PlayerOverlay(
     onSkipForward: () -> Unit,
     onSelectSubtitle: (Int?) -> Unit,
     onSelectSpeed: (Float) -> Unit,
-    onPlayNextEpisode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // The control row drives its own left/right focus order directly, instead of relying on
@@ -253,21 +249,6 @@ fun PlayerOverlay(
             )
         }
 
-        if (showNextEpisode) {
-            Surface(
-                onClick = onPlayNextEpisode,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(48.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Night2),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(text = "Up next", color = Ash, fontSize = 12.sp)
-                    Text(text = "Play next episode", color = Bone, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
     }
 }
 
