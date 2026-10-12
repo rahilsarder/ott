@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.ott.tv.data.model.CreditSummary
@@ -49,6 +51,10 @@ fun TitleDetailScreen(
     viewModel: TitleDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+
+    // Brings the Play/Resume label and episode progress up to date on the way back from the
+    // player. The resume during first composition is a no-op (refresh() waits for the first load).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     val playFocusRequester = remember { FocusRequester() }
     val watchlistFocusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()

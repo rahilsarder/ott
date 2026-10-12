@@ -9,8 +9,10 @@ import com.ott.tv.data.api.safeCall
 import com.ott.tv.data.model.TitleCard
 import com.ott.tv.data.model.TitleDetail
 import com.ott.tv.data.model.WatchlistRequest
+import com.ott.tv.data.progress.ProgressReporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +29,7 @@ sealed interface TitleDetailUiState {
 class TitleDetailViewModel @Inject constructor(
     private val api: ApiService,
     private val json: Json,
+    private val progressReporter: ProgressReporter,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -49,6 +52,29 @@ class TitleDetailViewModel @Inject constructor(
                 TitleDetailUiState.Error(e.message ?: "Couldn't load this title.")
             } catch (_: Exception) {
                 TitleDetailUiState.Error("Couldn't load this title.")
+            }
+        }
+    }
+
+    private var refreshJob: Job? = null
+
+    /**
+     * Re-fetches the detail in place when the screen comes back — after a viewer finishes E2 and
+     * starts E3, the hero must say "Play S1 E3", not still "Resume S1 E2". Keeps "more like this"
+     * (genre-based; watching doesn't change it) and keeps everything on failure. Waits for the
+     * progress save the player sent as it closed, so the new resume point is already on the server.
+     */
+    fun refresh() {
+        if (_uiState.value !is TitleDetailUiState.Loaded) return
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
+            progressReporter.awaitPending()
+            try {
+                val detail = safeCall(json) { api.titleDetail(slug) }
+                val latest = _uiState.value as? TitleDetailUiState.Loaded ?: return@launch
+                _uiState.value = latest.copy(detail = detail)
+            } catch (_: Exception) {
+                // Keep what's on screen; the next resume tries again.
             }
         }
     }

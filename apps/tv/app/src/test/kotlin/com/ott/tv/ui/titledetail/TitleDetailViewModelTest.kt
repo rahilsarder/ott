@@ -20,8 +20,13 @@ import com.ott.tv.data.model.SearchResponse
 import com.ott.tv.data.model.TitleCard
 import com.ott.tv.data.model.TitleDetail
 import com.ott.tv.data.model.WatchlistRequest
+import com.ott.tv.data.progress.ProgressReporter
 import com.ott.tv.util.MainDispatcherRule
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -89,6 +94,14 @@ class TitleDetailViewModelTest {
 
     private fun savedStateHandle(slug: String = "s") = SavedStateHandle(mapOf("slug" to slug))
 
+    /** Not backgroundScope: advanceUntilIdle() skips work launched there (coroutines-test 1.8). */
+    private fun TestScope.newViewModel(api: FakeApiService) = TitleDetailViewModel(
+        api,
+        json,
+        ProgressReporter(api, json, CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))),
+        savedStateHandle(),
+    )
+
     @Test
     fun `loads detail and more-like-this, excluding self and capping at 8`() = runTest {
         val self = detail(id = "t1")
@@ -97,7 +110,7 @@ class TitleDetailViewModelTest {
             detailResult = { self },
             browseResult = { Paginated(listOf(TitleCard(self.id, self.type, self.slug, self.name)) + others, 1, 12, others.size + 1, 1) },
         )
-        val viewModel = TitleDetailViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
 
         advanceUntilIdle()
 
@@ -110,7 +123,7 @@ class TitleDetailViewModelTest {
     @Test
     fun `has no more-like-this when the title has no genres`() = runTest {
         val api = FakeApiService(detailResult = { detail(genres = emptyList()) })
-        val viewModel = TitleDetailViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
 
         advanceUntilIdle()
 
@@ -121,7 +134,7 @@ class TitleDetailViewModelTest {
     @Test
     fun `surfaces a detail fetch failure as Error`() = runTest {
         val api = FakeApiService(detailResult = { throw IOException("boom") })
-        val viewModel = TitleDetailViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
 
         advanceUntilIdle()
 
@@ -134,7 +147,7 @@ class TitleDetailViewModelTest {
             detailResult = { detail() },
             browseResult = { throw IOException("boom") },
         )
-        val viewModel = TitleDetailViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
 
         advanceUntilIdle()
 
@@ -145,7 +158,7 @@ class TitleDetailViewModelTest {
     @Test
     fun `toggling watchlist optimistically flips state then persists`() = runTest {
         val api = FakeApiService(detailResult = { detail(inWatchlist = false) })
-        val viewModel = TitleDetailViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
         advanceUntilIdle()
 
         viewModel.toggleWatchlist()
@@ -158,12 +171,46 @@ class TitleDetailViewModelTest {
     @Test
     fun `a failed watchlist toggle rolls back`() = runTest {
         val api = FakeApiService(detailResult = { detail(inWatchlist = false) }, watchlistShouldFail = true)
-        val viewModel = TitleDetailViewModel(api, json, savedStateHandle())
+        val viewModel = newViewModel(api)
         advanceUntilIdle()
 
         viewModel.toggleWatchlist()
         advanceUntilIdle()
 
         assertFalse((viewModel.uiState.value as TitleDetailUiState.Loaded).detail.inWatchlist)
+    }
+
+    @Test
+    fun `refresh picks up a new resume point and keeps more-like-this`() = runTest {
+        val others = listOf(TitleCard(id = "t2", type = "MOVIE", slug = "s2", name = "Other"))
+        val api = FakeApiService(
+            detailResult = { detail(resume = Resume("episode", "e2", 600, "Resume S1 E2")) },
+            browseResult = { Paginated(others, 1, 12, 1, 1) },
+        )
+        val viewModel = newViewModel(api)
+        advanceUntilIdle()
+
+        api.detailResult = { detail(resume = Resume("episode", "e3", 0, "Play S1 E3")) }
+        api.browseResult = { throw IOException("must not be re-fetched") }
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value as TitleDetailUiState.Loaded
+        assertEquals("Play S1 E3", state.detail.resume?.label)
+        assertEquals(listOf("t2"), state.moreLikeThis.map { it.id })
+    }
+
+    @Test
+    fun `a failed refresh keeps what is on screen`() = runTest {
+        val api = FakeApiService(detailResult = { detail(resume = Resume("movie", "t1", 300, "Resume")) })
+        val viewModel = newViewModel(api)
+        advanceUntilIdle()
+
+        api.detailResult = { throw IOException("offline") }
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value as TitleDetailUiState.Loaded
+        assertEquals("Resume", state.detail.resume?.label)
     }
 }
