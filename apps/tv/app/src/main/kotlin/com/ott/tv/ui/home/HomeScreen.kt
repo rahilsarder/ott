@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.ott.tv.ui.home.components.HeroSection
@@ -42,6 +44,11 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+
+    // Home's entry stays alive under every screen opened from it; this is what brings Carry on
+    // watching up to date on the way back. The resume during first composition is a no-op
+    // (refresh() ignores calls until the first load has finished).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
 
     // Opening on Play rather than the first rail card: focusing a card below the
     // hero would immediately scroll the hero off screen. Rails are one D-pad press
