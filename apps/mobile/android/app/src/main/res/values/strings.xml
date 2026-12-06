@@ -1,7 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Ott</string>
-    <string name="title_activity_main">Ott</string>
+    <!-- app_name is generated per customer by Gradle (resValue in app/build.gradle). -->
     <string name="package_name">live.ihub.ottapp</string>
     <string name="custom_url_scheme">live.ihub.ottapp</string>
 </resources>

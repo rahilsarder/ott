@@ -70,10 +70,14 @@ test('validateBuildEnv rejects a keystore password under 6 chars', () =>
   assert.equal(validateBuildEnv({ ...good, KEYSTORE_PASSWORD: 'abc' }, exists).ok, false));
 
 test('androidStringEscape escapes resource metacharacters', () => {
-  assert.equal(androidStringEscape(`Rahil's "TV" & more`), `Rahil\\'s \\"TV\\" &amp; more`);
+  assert.equal(androidStringEscape(`Rahil's "TV" & more`), `Rahil\\'s \\"TV\\" & more`);
+  assert.equal(androidStringEscape('a\\b'), 'a\\\\b');
   assert.equal(androidStringEscape('@home'), '\\@home');
   assert.equal(androidStringEscape('?x'), '\\?x');
 });
+
+test('androidStringEscape leaves & and < for Gradle, which XML-escapes resValue text itself', () =>
+  assert.equal(androidStringEscape('A & B <i>'), 'A & B <i>'));
 
 test('lettermarkChar takes the first letter or digit, uppercased', () => {
   assert.equal(lettermarkChar('revera', 'live.ihub.revera'), 'R');

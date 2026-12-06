@@ -54,15 +54,14 @@ export function validateBuildEnv(env, fileExists) {
 
 /**
  * Escapes a string for an Android string resource passed through Gradle (`resValue`), where an
- * unescaped apostrophe or quote breaks resource compilation.
+ * unescaped apostrophe or quote breaks resource compilation. `&` and `<` are deliberately left
+ * alone: AGP XML-escapes the value itself, so escaping them here would show a literal `&amp;`.
  */
 export function androidStringEscape(s) {
   const body = s
     .replace(/\\/g, '\\\\')
     .replace(/'/g, "\\'")
-    .replace(/"/g, '\\"')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;');
+    .replace(/"/g, '\\"');
   return /^[@?]/.test(body) ? `\\${body}` : body;
 }
 

@@ -1,14 +1,27 @@
 apply plugin: 'com.android.application'
 
+// Per-customer values arrive as -P properties from scripts/build-android.sh. The defaults are the
+// dev values, so a plain `./gradlew assembleDebug` still builds. appName is already escaped for an
+// Android string resource by the caller.
+def customerAppId = project.findProperty('appId') ?: 'live.ihub.revera'
+def customerAppName = project.findProperty('appName') ?: 'Revera'
+def customerVersionCode = (project.findProperty('versionCode') ?: '1').toString().toInteger()
+def customerVersionName = project.findProperty('versionName') ?: '1.0.1'
+
+// Release signing comes from the environment only, never from a file in the repo or a -P property
+// (those would show up in process listings and Gradle logs).
+def keystorePath = System.getenv('KEYSTORE_PATH')
+
 android {
     namespace = "live.ihub.ottapp"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "live.ihub.ottapp"
+        applicationId customerAppId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode customerVersionCode
+        versionName customerVersionName
+        resValue "string", "app_name", customerAppName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +29,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEYSTORE_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (keystorePath) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
