@@ -13,3 +13,4 @@ export * from './search';
 export * from './subtitle';
 export * from './admin';
 export * from './device';
+export * from './mobile-app';

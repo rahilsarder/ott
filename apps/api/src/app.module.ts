@@ -12,6 +12,7 @@ import { CoreModule } from './common/core.module';
 import { validateEnv, type Env } from './config/env';
 import { DevicesModule } from './devices/devices.module';
 import { HealthModule } from './health/health.module';
+import { MobileAppModule } from './mobile-app/mobile-app.module';
 import { PlaybackModule } from './playback/playback.module';
 import { ProfilesModule } from './profiles/profiles.module';
 import { ProgressModule } from './progress/progress.module';
@@ -62,6 +63,7 @@ import { StorageModule } from './storage/storage.module';
     TmdbModule,
     AdminModule,
     HealthModule,
+    MobileAppModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
