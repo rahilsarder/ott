@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Capacitor Android shell that loads a customer's own site",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.mjs\"",
     "build:android": "bash scripts/build-android.sh"
   },
   "dependencies": {
