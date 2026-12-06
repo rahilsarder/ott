@@ -1,0 +1,20 @@
+{
+  "name": "@ott/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Capacitor Android shell that loads a customer's own site",
+  "scripts": {
+    "test": "node --test test/",
+    "build:android": "bash scripts/build-android.sh"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/cli": "8.6.3",
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "sharp": "^0.33.5"
+  }
+}

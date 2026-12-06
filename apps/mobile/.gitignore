@@ -1,0 +1,11 @@
+# Everything the build regenerates per customer — builds must leave the tree clean.
+www/error.html
+.build-lock/
+assets-src/
+build/
+
+# Launcher icon + splash, always regenerated from the customer's icon/lettermark.
+android/app/src/main/res/mipmap-*/
+android/app/src/main/res/drawable*/splash.png
+android/app/src/main/res/drawable*/ic_launcher_*
+android/app/src/main/res/values/ic_launcher_background.xml
