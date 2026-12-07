@@ -353,10 +353,15 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
   }, [native]);
 
   // Brightness is only ever overridden inside the player: put the system's back on the way out.
+  // Unmount covers in-app navigation; pagehide covers a full page load (a refresh or shared link
+  // as the way in), where React never gets to run its cleanup.
   useEffect(() => {
+    const reset = () => void native?.resetBrightness();
+    window.addEventListener('pagehide', reset);
     return () => {
+      window.removeEventListener('pagehide', reset);
       if (meterTimer.current) clearTimeout(meterTimer.current);
-      void native?.resetBrightness();
+      reset();
     };
   }, [native]);
 
@@ -483,7 +488,11 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
     <div
       ref={containerRef}
       className="font-projection relative h-dvh w-full bg-black text-bone"
-      onMouseMove={nudgeControls}
+      // Real mouse movement only: a touch tap also fires a compatibility mousemove, which would
+      // re-show the controls an instant before the tap's own toggle hides them again.
+      onPointerMove={(e) => {
+        if (e.pointerType === 'mouse') nudgeControls();
+      }}
       // Touches on the control bars keep them up; touches on the video are the gesture layer's.
       onPointerDown={(e) => {
         if (!(e.target as HTMLElement).closest('[data-gesture-layer]')) nudgeControls();
