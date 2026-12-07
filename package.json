@@ -12,7 +12,7 @@
     "seed": "pnpm --filter @ott/api seed",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm --filter @ott/api test"
+    "test": "pnpm --filter @ott/api --filter @ott/web --filter @ott/mobile test"
   },
   "devDependencies": {
     "typescript": "^5.7.3"
