@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import type { PlayableKind, PlaybackSession } from '@ott/shared';
 import { PrismaService } from '../common/prisma.service';
 import { SubtitlesService } from '../subtitles/subtitles.service';
+import { findNextEpisodeId, findPreviousEpisodeId } from './episode-neighbours';
 import { FlussonicService } from './flussonic.service';
 
 @Injectable()
@@ -57,6 +58,7 @@ export class PlaybackService {
       backdropUrl: title.backdropUrl,
       subtitles,
       nextEpisodeId: null,
+      previousEpisodeId: null,
       creditsLeadSec: null,
     };
   }
@@ -93,7 +95,8 @@ export class PlaybackService {
       subtitle: `S${episode.season.number} E${episode.number} · ${episode.name}`,
       backdropUrl: episode.stillUrl ?? episode.title.backdropUrl,
       subtitles,
-      nextEpisodeId: await this.findNextEpisodeId(episode.titleId, episode.season.number, episode.number),
+      nextEpisodeId: await findNextEpisodeId(this.prisma, episode.titleId, episode.season.number, episode.number),
+      previousEpisodeId: await findPreviousEpisodeId(this.prisma, episode.titleId, episode.season.number, episode.number),
       creditsLeadSec: episode.title.creditsLeadSec,
     };
   }
@@ -126,28 +129,9 @@ export class PlaybackService {
       backdropUrl: channel.logoUrl,
       subtitles: [],
       nextEpisodeId: null,
+      previousEpisodeId: null,
       creditsLeadSec: null,
     };
-  }
-
-  /**
-   * Next episode within the season, else the first episode of the next season.
-   * Drives the player's autoplay countdown.
-   */
-  private async findNextEpisodeId(titleId: string, seasonNumber: number, episodeNumber: number): Promise<string | null> {
-    const withinSeason = await this.prisma.episode.findFirst({
-      where: { titleId, season: { number: seasonNumber }, number: { gt: episodeNumber } },
-      orderBy: { number: 'asc' },
-      select: { id: true },
-    });
-    if (withinSeason) return withinSeason.id;
-
-    const nextSeason = await this.prisma.episode.findFirst({
-      where: { titleId, season: { number: { gt: seasonNumber } } },
-      orderBy: [{ season: { number: 'asc' } }, { number: 'asc' }],
-      select: { id: true },
-    });
-    return nextSeason?.id ?? null;
   }
 
   private async recordPlay(data: {
