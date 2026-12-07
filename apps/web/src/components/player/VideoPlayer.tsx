@@ -365,6 +365,14 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
     };
   }, [native]);
 
+  // The hardware keys and quick settings change these behind our back, so a swipe must start from
+  // what the phone says now, not from what it said when the player opened.
+  const refreshDevice = useCallback(() => {
+    void native?.getState().then((state) => {
+      if (!swipeRef.current) deviceRef.current = state;
+    });
+  }, [native]);
+
   const handleGesture = useCallback(
     (action: GestureAction) => {
       const video = videoRef.current;
@@ -427,8 +435,6 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
           swipeRef.current = null;
           if (meterTimer.current) clearTimeout(meterTimer.current);
           meterTimer.current = setTimeout(() => setMeter(null), METER_HIDE_MS);
-          // The hardware may have stepped the volume; read back what it really is.
-          setTimeout(() => void native?.getState().then((state) => (deviceRef.current = state)), 400);
           break;
       }
     },
@@ -517,6 +523,7 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
         meter={meter}
         fastForwarding={fastForwarding}
         onGesture={handleGesture}
+        onTouchDown={refreshDevice}
         onMouseClick={togglePlay}
       />
 

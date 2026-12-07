@@ -95,11 +95,14 @@ export function PlayerControls(props: Props) {
         visible ? 'opacity-100' : 'opacity-0',
       )}
     >
-      <header className={cn('flex items-start gap-4 p-5 md:p-7', visible && 'pointer-events-auto')}>
+      <header className="flex items-start gap-4 p-5 md:p-7">
         <button
           onClick={props.onBack}
           aria-label="Back"
-          className="focus-brass chamfer-sm bg-night/50 p-2.5 backdrop-blur transition hover:bg-night/80"
+          className={cn(
+            'focus-brass chamfer-sm bg-night/50 p-2.5 backdrop-blur transition hover:bg-night/80',
+            visible && 'pointer-events-auto',
+          )}
         >
           <ArrowLeftIcon className="h-6 w-6" />
         </button>
@@ -115,12 +118,10 @@ export function PlayerControls(props: Props) {
         )}
       </header>
 
-      <div
-        className={cn(
-          'bg-gradient-to-t from-night/95 via-night/55 to-transparent px-5 pt-16 pb-5 md:px-8 md:pb-7',
-          visible && 'pointer-events-auto',
-        )}
-      >
+      {/* Only the timeline and the button row take touches. The gradient padding around them must
+          stay transparent to pointer events, or on a landscape phone it would swallow most of the
+          screen and double-tap/hold/swipe would only work in a thin middle band while controls show. */}
+      <div className="bg-gradient-to-t from-night/95 via-night/55 to-transparent px-5 pt-16 pb-5 md:px-8 md:pb-7">
         {!session.isLive && (
           <div
             ref={trackRef}
@@ -131,7 +132,10 @@ export function PlayerControls(props: Props) {
             aria-valuemax={Math.round(duration)}
             aria-valuenow={Math.round(shownTime)}
             aria-valuetext={`${formatClock(shownTime)} of ${formatClock(duration)}`}
-            className="relative mb-1 flex h-8 cursor-pointer touch-none items-center"
+            className={cn(
+              'relative mb-1 flex h-8 cursor-pointer touch-none items-center',
+              visible && 'pointer-events-auto',
+            )}
             onPointerEnter={() => setHovering(true)}
             onPointerLeave={() => setHovering(false)}
             onPointerDown={(e) => {
@@ -184,7 +188,7 @@ export function PlayerControls(props: Props) {
           </div>
         )}
 
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3 md:gap-5">
+        <div className={cn('flex min-w-0 items-center gap-1.5 sm:gap-3 md:gap-5', visible && 'pointer-events-auto')}>
           <ControlButton onClick={props.onTogglePlay} label={playing ? 'Pause' : 'Play'}>
             {playing ? <PauseIcon className="h-6 w-6 md:h-7 md:w-7" /> : <PlayIcon className="h-6 w-6 md:h-7 md:w-7" />}
           </ControlButton>

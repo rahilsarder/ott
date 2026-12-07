@@ -13,6 +13,8 @@ export interface GestureLayerProps {
   /** Shows the "2×" pill while a tap-and-hold is playing fast. */
   fastForwarding: boolean;
   onGesture(action: GestureAction): void;
+  /** A finger has landed: the player refreshes the phone's volume/brightness before any swipe can start. */
+  onTouchDown?(): void;
   /** A desktop mouse click: play/pause, exactly as before the touch gestures existed. */
   onMouseClick(): void;
 }
@@ -23,18 +25,28 @@ const RIPPLE_MS = 700;
  * The touch surface between the video and the controls. It only translates pointer events into
  * recogniser calls and draws feedback; every rule lives in PlayerGestureRecognizer.
  */
-export function GestureLayer({ isLive, swipesEnabled, meter, fastForwarding, onGesture, onMouseClick }: GestureLayerProps) {
+export function GestureLayer({
+  isLive,
+  swipesEnabled,
+  meter,
+  fastForwarding,
+  onGesture,
+  onTouchDown,
+  onMouseClick,
+}: GestureLayerProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   const recognizerRef = useRef<PlayerGestureRecognizer | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPointerType = useRef('mouse');
   const onGestureRef = useRef(onGesture);
   const onMouseClickRef = useRef(onMouseClick);
+  const onTouchDownRef = useRef(onTouchDown);
   const [ripple, setRipple] = useState<{ side: SwipeSide; total: number } | null>(null);
 
   useEffect(() => {
     onGestureRef.current = onGesture;
     onMouseClickRef.current = onMouseClick;
+    onTouchDownRef.current = onTouchDown;
   });
 
   if (!recognizerRef.current) {
@@ -105,6 +117,7 @@ export function GestureLayer({ isLive, swipesEnabled, meter, fastForwarding, onG
         } catch {
           /* pointer already gone */
         }
+        onTouchDownRef.current?.();
         run(recognizer.down(sample(e)));
       }}
       onPointerMove={(e) => {
@@ -116,6 +129,10 @@ export function GestureLayer({ isLive, swipesEnabled, meter, fastForwarding, onG
       onPointerCancel={(e) => {
         if (e.pointerType === 'touch') run(recognizer.cancel(performance.now()));
       }}
+      // Stops the browser replaying a touch as mouse events (mousemove, then click) a moment later.
+      // On live the tap shows the controls at once, and that late click would otherwise land on
+      // whichever control appeared under the finger.
+      onTouchEnd={(e) => e.preventDefault()}
       // A touch also produces a synthetic click; only a real mouse click means play/pause.
       onClick={() => {
         if (lastPointerType.current !== 'touch') onMouseClickRef.current();

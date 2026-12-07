@@ -50,33 +50,53 @@ public class DeviceControlsPlugin extends Plugin {
         return (float) Math.min(1.0, Math.max(0.0, raw));
     }
 
+    /**
+     * Capacitor rethrows anything a plugin method throws as a RuntimeException, which takes the whole
+     * app down. A failed volume or brightness call must only fail that call.
+     */
+    private interface Body {
+        void run() throws Exception;
+    }
+
+    private void guarded(PluginCall call, Body body) {
+        try {
+            body.run();
+        } catch (Exception e) {
+            call.reject(e.getMessage() != null ? e.getMessage() : "device control failed");
+        }
+    }
+
     @PluginMethod
     public void getState(PluginCall call) {
-        JSObject ret = new JSObject();
-        ret.put("volume", currentVolume());
-        ret.put("brightness", currentBrightness());
-        ret.put("volumeControllable", !audio().isVolumeFixed());
-        call.resolve(ret);
+        guarded(call, () -> {
+            JSObject ret = new JSObject();
+            ret.put("volume", currentVolume());
+            ret.put("brightness", currentBrightness());
+            ret.put("volumeControllable", !audio().isVolumeFixed());
+            call.resolve(ret);
+        });
     }
 
     @PluginMethod
     public void setVolume(PluginCall call) {
         Float value = readValue(call);
         if (value == null) return;
-        AudioManager am = audio();
-        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-        // Flags 0: no system volume panel on top of the player's own meter.
-        am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(value * max), 0);
-        JSObject ret = new JSObject();
-        ret.put("volume", currentVolume());
-        call.resolve(ret);
+        guarded(call, () -> {
+            AudioManager am = audio();
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            // Flags 0: no system volume panel on top of the player's own meter.
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(value * max), 0);
+            JSObject ret = new JSObject();
+            ret.put("volume", currentVolume());
+            call.resolve(ret);
+        });
     }
 
     @PluginMethod
     public void setBrightness(PluginCall call) {
         Float value = readValue(call);
         if (value == null) return;
-        getActivity().runOnUiThread(() -> {
+        getActivity().runOnUiThread(() -> guarded(call, () -> {
             WindowManager.LayoutParams params = getActivity().getWindow().getAttributes();
             // Never 0: some devices turn the screen fully off at 0.
             params.screenBrightness = Math.max(0.01f, Math.min(1f, value));
@@ -84,16 +104,16 @@ public class DeviceControlsPlugin extends Plugin {
             JSObject ret = new JSObject();
             ret.put("brightness", params.screenBrightness);
             call.resolve(ret);
-        });
+        }));
     }
 
     @PluginMethod
     public void resetBrightness(PluginCall call) {
-        getActivity().runOnUiThread(() -> {
+        getActivity().runOnUiThread(() -> guarded(call, () -> {
             WindowManager.LayoutParams params = getActivity().getWindow().getAttributes();
             params.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
             getActivity().getWindow().setAttributes(params);
             call.resolve();
-        });
+        }));
     }
 }
