@@ -25,6 +25,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Local plugins must be registered before super.onCreate builds the bridge.
+        registerPlugin(DeviceControlsPlugin.class);
         super.onCreate(savedInstanceState);
 
         chrome = new FullscreenChromeClient(bridge, this);
