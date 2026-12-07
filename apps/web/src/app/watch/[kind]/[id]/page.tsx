@@ -69,5 +69,6 @@ function WatchView({ kind, id }: { kind: string; id: string }) {
     );
   }
 
-  return <VideoPlayer session={session} />;
+  // Keyed so moving to another episode mounts a fresh player instead of reusing the old one's state.
+  return <VideoPlayer key={`${session.kind}:${session.id}`} session={session} />;
 }

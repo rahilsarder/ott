@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { PlaybackSession } from '@ott/shared';
 import type { HlsQuality } from '@/lib/use-hls-player';
 import type { SubtitleOption } from '@/lib/use-subtitle-tracks';
 import { cn, formatClock } from '@/lib/format';
+import { timeFromPointer } from '@/lib/scrub';
 import { LiveDot } from '@/projection/ui';
 import {
   ArrowLeftIcon,
@@ -13,8 +14,10 @@ import {
   FullscreenExitIcon,
   FullscreenIcon,
   MuteIcon,
+  NextEpisodeIcon,
   PauseIcon,
   PlayIcon,
+  PreviousEpisodeIcon,
   SettingsIcon,
   SpeedIcon,
   SubtitlesIcon,
@@ -40,6 +43,8 @@ interface Props {
   onTogglePlay: () => void;
   onSeek: (value: number) => void;
   onSeekBy: (delta: number) => void;
+  onEpisode: (id: string) => void;
+  onScrubbingChange: (active: boolean) => void;
   onVolume: (value: number) => void;
   onToggleMute: () => void;
   onPlaybackRate: (rate: number) => void;
@@ -67,7 +72,16 @@ export function PlayerControls(props: Props) {
   } = props;
 
   const [openMenu, setOpenMenu] = useState<'quality' | 'subtitles' | 'speed' | null>(null);
-  const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const trackRef = useRef<HTMLDivElement>(null);
+  // Where the finger is on the timeline while dragging; null when not scrubbing. The video itself
+  // only seeks on release, so dragging never makes the HLS player reload dozens of times.
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const [hovering, setHovering] = useState(false);
+  const scrubbing = scrubTime !== null;
+  const shownTime = scrubTime ?? currentTime;
+  const progress = duration > 0 ? Math.min(100, (shownTime / duration) * 100) : 0;
+  const timeAt = (clientX: number) =>
+    timeFromPointer(clientX, trackRef.current?.getBoundingClientRect() ?? { left: 0, width: 0 }, duration);
 
   return (
     /*
@@ -108,21 +122,65 @@ export function PlayerControls(props: Props) {
         )}
       >
         {!session.isLive && (
-          <div className="group relative mb-3">
-            <div className="h-1 w-full overflow-hidden rounded-full bg-bone/20">
-              <div className="h-full rounded-full bg-brass" style={{ width: `${progress}%` }} />
+          <div
+            ref={trackRef}
+            role="slider"
+            tabIndex={0}
+            aria-label="Seek"
+            aria-valuemin={0}
+            aria-valuemax={Math.round(duration)}
+            aria-valuenow={Math.round(shownTime)}
+            aria-valuetext={`${formatClock(shownTime)} of ${formatClock(duration)}`}
+            className="relative mb-1 flex h-8 cursor-pointer touch-none items-center"
+            onPointerEnter={() => setHovering(true)}
+            onPointerLeave={() => setHovering(false)}
+            onPointerDown={(e) => {
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                /* pointer already gone */
+              }
+              setScrubTime(timeAt(e.clientX));
+              props.onScrubbingChange(true);
+            }}
+            onPointerMove={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) setScrubTime(timeAt(e.clientX));
+            }}
+            onPointerUp={(e) => {
+              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              const target = timeAt(e.clientX);
+              setScrubTime(null);
+              props.onScrubbingChange(false);
+              props.onSeek(target);
+            }}
+            onPointerCancel={() => {
+              setScrubTime(null);
+              props.onScrubbingChange(false);
+            }}
+          >
+            <div
+              className={cn(
+                'w-full overflow-hidden rounded-full bg-bone/20 transition-[height] duration-150',
+                scrubbing || hovering ? 'h-2' : 'h-1',
+              )}
+            >
+              <div className="h-full rounded-full bg-brass-hot" style={{ width: `${progress}%` }} />
             </div>
-            <input
-              type="range"
-              className="scrubber absolute inset-x-0 -top-1.5 h-4 w-full opacity-0 transition-opacity group-hover:opacity-100"
-              min={0}
-              max={duration || 0}
-              step={0.5}
-              value={currentTime}
-              onChange={(e) => props.onSeek(Number(e.target.value))}
-              onPointerUp={(e) => e.currentTarget.blur()}
-              aria-label="Seek"
+            <div
+              className={cn(
+                'pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brass-hot shadow transition-[width,height,opacity] duration-150',
+                scrubbing ? 'h-5 w-5 opacity-100' : hovering ? 'h-3.5 w-3.5 opacity-100' : 'h-3.5 w-3.5 opacity-0',
+              )}
+              style={{ left: `${progress}%` }}
             />
+            {scrubbing && (
+              <div
+                className="label-mono pointer-events-none absolute bottom-full mb-1 -translate-x-1/2 bg-night/90 px-2.5 py-1 text-sm tabular-nums text-bone"
+                style={{ left: `${Math.min(96, Math.max(4, progress))}%` }}
+              >
+                {formatClock(shownTime)}
+              </div>
+            )}
           </div>
         )}
 
@@ -131,15 +189,35 @@ export function PlayerControls(props: Props) {
             {playing ? <PauseIcon className="h-6 w-6 md:h-7 md:w-7" /> : <PlayIcon className="h-6 w-6 md:h-7 md:w-7" />}
           </ControlButton>
 
-          {!session.isLive && (
+          {session.kind === 'episode' && (
             <>
+              <ControlButton
+                onClick={() => session.previousEpisodeId && props.onEpisode(session.previousEpisodeId)}
+                label="Previous episode"
+                disabled={!session.previousEpisodeId}
+              >
+                <PreviousEpisodeIcon className="h-5 w-5 md:h-6 md:w-6" />
+              </ControlButton>
+              <ControlButton
+                onClick={() => session.nextEpisodeId && props.onEpisode(session.nextEpisodeId)}
+                label="Next episode"
+                disabled={!session.nextEpisodeId}
+              >
+                <NextEpisodeIcon className="h-5 w-5 md:h-6 md:w-6" />
+              </ControlButton>
+            </>
+          )}
+
+          {/* On a phone, double-tapping either side of the picture replaces these two. */}
+          {!session.isLive && (
+            <div className="hidden items-center gap-3 sm:flex md:gap-5">
               <ControlButton onClick={() => props.onSeekBy(-10)} label="Back 10 seconds">
                 <BackTenIcon className="h-5 w-5 md:h-6 md:w-6" />
               </ControlButton>
               <ControlButton onClick={() => props.onSeekBy(10)} label="Forward 10 seconds">
                 <ForwardTenIcon className="h-5 w-5 md:h-6 md:w-6" />
               </ControlButton>
-            </>
+            </div>
           )}
 
           {/* Volume slider needs hover to reveal and is fiddly on a touchscreen anyway — hardware
@@ -273,10 +351,12 @@ export function PlayerControls(props: Props) {
 function ControlButton({
   onClick,
   label,
+  disabled,
   children,
 }: {
   onClick: () => void;
   label: string;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -284,7 +364,8 @@ function ControlButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="focus-brass rounded-full p-1.5 text-bone/90 transition hover:scale-110 hover:text-brass-hot"
+      disabled={disabled}
+      className="focus-brass rounded-full p-1.5 text-bone/90 transition hover:scale-110 hover:text-brass-hot disabled:cursor-default disabled:opacity-40 disabled:hover:scale-100 disabled:hover:text-bone/90"
     >
       {children}
     </button>

@@ -1,20 +1,26 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { PlaybackSession } from '@ott/shared';
 import { api } from '@/lib/api';
 import { cn, formatClock } from '@/lib/format';
 import { getLocalProgress, saveLocalProgress } from '@/lib/local-progress';
+import { createLatestValueSender, getNativeDeviceControls, type DeviceState } from '@/lib/native-device';
+import type { GestureAction, SwipeSide } from '@/lib/player-gestures';
 import { useSession } from '@/lib/session';
 import { useHlsPlayer } from '@/lib/use-hls-player';
 import { useSubtitleTracks } from '@/lib/use-subtitle-tracks';
+import { GestureLayer } from './GestureLayer';
 import { PlayerControls } from './PlayerControls';
 import { NextEpisodeCard } from './NextEpisodeCard';
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
 const CONTROLS_IDLE_MS = 3000;
 const SEEK_STEP_SEC = 10;
+const HOLD_RATE = 2;
+const METER_HIDE_MS = 600;
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 /** Used when a series has no admin-set creditsLeadSec — see PlaybackSession.creditsLeadSec. */
 const DEFAULT_CREDITS_LEAD_SEC = 60;
 
@@ -24,6 +30,20 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // True while a finger is on the timeline: the controls must not fade out from under it.
+  const scrubbingRef = useRef(false);
+  // What a tap-and-hold has to put back on release.
+  const holdRef = useRef<{ rate: number; paused: boolean } | null>(null);
+  const swipeRef = useRef<{ side: SwipeSide; baseline: number } | null>(null);
+  const meterTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deviceRef = useRef<DeviceState>({ volume: 1, brightness: 0.5, volumeControllable: true });
+  // Null in a browser or an app built before the DeviceControls plugin: the swipes are then off.
+  const native = useMemo(() => getNativeDeviceControls(), []);
+  const volumeSender = useMemo(() => (native ? createLatestValueSender((v) => native.setVolume(v)) : null), [native]);
+  const brightnessSender = useMemo(
+    () => (native ? createLatestValueSender((v) => native.setBrightness(v)) : null),
+    [native],
+  );
 
   const [session, setSession] = useState(initial);
   const [playing, setPlaying] = useState(false);
@@ -37,6 +57,8 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
   // auto-advance); 'ended' = the video has genuinely finished (safe to auto-advance).
   const [nextCardTrigger, setNextCardTrigger] = useState<'early' | 'ended' | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [fastForwarding, setFastForwarding] = useState(false);
+  const [meter, setMeter] = useState<{ side: SwipeSide; level: number } | null>(null);
   // Persists across a "Dismiss" click on the *early* offer for the rest of this episode —
   // otherwise the very next timeupdate tick (still inside the credits window) would immediately
   // re-show it. Does not suppress the true `ended` trigger — dismissing "skip now" just means
@@ -212,7 +234,7 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
     setControlsVisible(true);
     if (idleTimer.current) clearTimeout(idleTimer.current);
     idleTimer.current = setTimeout(() => {
-      if (!videoRef.current?.paused) setControlsVisible(false);
+      if (!videoRef.current?.paused && !scrubbingRef.current) setControlsVisible(false);
     }, CONTROLS_IDLE_MS);
   }, []);
 
@@ -232,11 +254,11 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
   }, [nudgeControls]);
 
   const seekBy = useCallback(
-    (delta: number) => {
+    (delta: number, showControls = true) => {
       const video = videoRef.current;
       if (!video || session.isLive) return;
       video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + delta));
-      nudgeControls();
+      if (showControls) nudgeControls();
     },
     [session.isLive, nudgeControls],
   );
@@ -306,6 +328,108 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
     };
   }, []);
 
+  const onScrubbingChange = useCallback(
+    (active: boolean) => {
+      scrubbingRef.current = active;
+      if (active) {
+        if (idleTimer.current) clearTimeout(idleTimer.current);
+        setControlsVisible(true);
+      } else {
+        nudgeControls();
+      }
+    },
+    [nudgeControls],
+  );
+
+  // Phone volume/brightness as of now; the swipes start from these.
+  useEffect(() => {
+    let alive = true;
+    void native?.getState().then((state) => {
+      if (alive) deviceRef.current = state;
+    });
+    return () => {
+      alive = false;
+    };
+  }, [native]);
+
+  // Brightness is only ever overridden inside the player: put the system's back on the way out.
+  useEffect(() => {
+    return () => {
+      if (meterTimer.current) clearTimeout(meterTimer.current);
+      void native?.resetBrightness();
+    };
+  }, [native]);
+
+  const handleGesture = useCallback(
+    (action: GestureAction) => {
+      const video = videoRef.current;
+      switch (action.type) {
+        case 'toggleControls':
+          if (controlsVisible) {
+            if (idleTimer.current) clearTimeout(idleTimer.current);
+            setControlsVisible(false);
+          } else {
+            nudgeControls();
+          }
+          break;
+        case 'seek':
+          seekBy(action.deltaSec, false);
+          break;
+        case 'holdStart':
+          if (!video || session.isLive) break;
+          holdRef.current = { rate: video.playbackRate, paused: video.paused };
+          video.playbackRate = HOLD_RATE;
+          void video.play().catch(() => undefined);
+          if (idleTimer.current) clearTimeout(idleTimer.current);
+          setControlsVisible(false);
+          setFastForwarding(true);
+          break;
+        case 'holdEnd': {
+          const held = holdRef.current;
+          holdRef.current = null;
+          setFastForwarding(false);
+          if (!video || !held) break;
+          video.playbackRate = held.rate;
+          if (held.paused) video.pause();
+          break;
+        }
+        case 'swipeStart': {
+          if (!native) break;
+          const state = deviceRef.current;
+          if (action.side === 'right' && !state.volumeControllable) {
+            swipeRef.current = null;
+            break;
+          }
+          swipeRef.current = { side: action.side, baseline: action.side === 'left' ? state.brightness : state.volume };
+          if (meterTimer.current) clearTimeout(meterTimer.current);
+          break;
+        }
+        case 'swipeMove': {
+          const swipe = swipeRef.current;
+          if (!swipe || swipe.side !== action.side) break;
+          const level = clamp01(swipe.baseline + action.deltaFraction);
+          if (swipe.side === 'left') {
+            brightnessSender?.(level);
+            deviceRef.current = { ...deviceRef.current, brightness: level };
+          } else {
+            volumeSender?.(level);
+            deviceRef.current = { ...deviceRef.current, volume: level };
+          }
+          setMeter({ side: swipe.side, level });
+          break;
+        }
+        case 'swipeEnd':
+          swipeRef.current = null;
+          if (meterTimer.current) clearTimeout(meterTimer.current);
+          meterTimer.current = setTimeout(() => setMeter(null), METER_HIDE_MS);
+          // The hardware may have stepped the volume; read back what it really is.
+          setTimeout(() => void native?.getState().then((state) => (deviceRef.current = state)), 400);
+          break;
+      }
+    },
+    [controlsVisible, nudgeControls, seekBy, session.isLive, native, volumeSender, brightnessSender],
+  );
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -360,7 +484,10 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
       ref={containerRef}
       className="font-projection relative h-dvh w-full bg-black text-bone"
       onMouseMove={nudgeControls}
-      onTouchStart={nudgeControls}
+      // Touches on the control bars keep them up; touches on the video are the gesture layer's.
+      onPointerDown={(e) => {
+        if (!(e.target as HTMLElement).closest('[data-gesture-layer]')) nudgeControls();
+      }}
     >
       <video
         ref={videoRef}
@@ -368,13 +495,21 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
         playsInline
         autoPlay
         crossOrigin="anonymous"
-        onClick={togglePlay}
         poster={session.backdropUrl ?? undefined}
       >
         {session.subtitles.map((track) => (
           <track key={track.language} kind="subtitles" srcLang={track.language} label={track.label} src={track.url} />
         ))}
       </video>
+
+      <GestureLayer
+        isLive={session.isLive}
+        swipesEnabled={native !== null}
+        meter={meter}
+        fastForwarding={fastForwarding}
+        onGesture={handleGesture}
+        onMouseClick={togglePlay}
+      />
 
       {player.buffering && !player.error && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
@@ -432,6 +567,8 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
         onTogglePlay={togglePlay}
         onSeek={seekTo}
         onSeekBy={seekBy}
+        onEpisode={(id) => router.replace(`/watch/episode/${id}`)}
+        onScrubbingChange={onScrubbingChange}
         onVolume={changeVolume}
         onToggleMute={toggleMute}
         onPlaybackRate={changePlaybackRate}

@@ -179,3 +179,15 @@ export const PencilIcon = (p: IconProps) => (
     <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
   </svg>
 );
+
+export const NextEpisodeIcon = (p: IconProps) => (
+  <svg {...base(p)} fill="currentColor">
+    <path d="M6 5.5v13a.8.8 0 0 0 1.25.66l9.4-6.5a.8.8 0 0 0 0-1.32l-9.4-6.5A.8.8 0 0 0 6 5.5ZM17.5 5h2v14h-2z" />
+  </svg>
+);
+
+export const PreviousEpisodeIcon = (p: IconProps) => (
+  <svg {...base(p)} fill="currentColor">
+    <path d="M18 5.5v13a.8.8 0 0 1-1.25.66l-9.4-6.5a.8.8 0 0 1 0-1.32l9.4-6.5A.8.8 0 0 1 18 5.5ZM4.5 5h2v14h-2z" />
+  </svg>
+);
