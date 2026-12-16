@@ -6,8 +6,10 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -37,6 +39,8 @@ fun TitleGrid(
     // Search leaves this null: its keyboard holds initial focus, not the grid.
     // Watchlist passes one: its grid is the only focusable content on screen.
     firstItemFocusRequester: FocusRequester? = null,
+    // Search hoists this so it can scroll back to the top when a new set of results arrives.
+    state: LazyGridState = rememberLazyGridState(),
 ) {
     // On TV, Compose's default scroll-into-view (PivotBringIntoViewSpec) holds the focused row
     // ~30% down the viewport, leaving the row above cut in half on every press. This lines the
@@ -54,6 +58,7 @@ fun TitleGrid(
             columns = GridCells.Fixed(3),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
+            state = state,
             contentPadding = PaddingValues(top = GridTopPadding, bottom = 48.dp),
             modifier = modifier,
         ) {

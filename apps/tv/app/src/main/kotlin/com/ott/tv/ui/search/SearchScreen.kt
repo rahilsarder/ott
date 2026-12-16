@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -46,6 +47,19 @@ fun SearchScreen(
 
     val firstKeyFocusRequester = remember { FocusRequester() }
     var keyboardHasFocus by remember { mutableStateOf(false) }
+
+    // A keyed lazy grid keeps its first visible item on screen when its data changes. Typing
+    // "mo" puts "Mo" on top; at "money" it is near the end of the list, so the grid scrolled
+    // down to follow it and the best matches ended up above the viewport. Each new set of
+    // results is therefore sent back to the top, unless the viewer has already moved into the
+    // grid: then their position is theirs, and resetting it would scroll their focused card
+    // out of view.
+    val gridState = rememberLazyGridState()
+    var gridHasFocus by remember { mutableStateOf(false) }
+    val resultTitles = (state as? SearchUiState.Results)?.titles
+    LaunchedEffect(resultTitles) {
+        if (!gridHasFocus) gridState.scrollToItem(0)
+    }
 
     // Verified against onFocusChanged and retried per frame, not trusted to a single call:
     // requestFocus() reports success without focus actually landing. Without this the screen
@@ -90,7 +104,12 @@ fun SearchScreen(
 
             Spacer(modifier = Modifier.width(32.dp))
 
-            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .onFocusChanged { gridHasFocus = it.hasFocus },
+            ) {
                 // Safe to swap freely between these: while the viewer is typing, focus is on a
                 // key, so nothing in here can have focus pulled out from under it.
                 when (val current = state) {
@@ -98,7 +117,7 @@ fun SearchScreen(
                     is SearchUiState.Error -> Hint(current.message)
                     is SearchUiState.Results -> when {
                         current.titles.isNotEmpty() ->
-                            TitleGrid(titles = current.titles, onTitleClick = onTitleClick)
+                            TitleGrid(titles = current.titles, onTitleClick = onTitleClick, state = gridState)
                         current.isSearching -> Hint("Searching…")
                         else -> Hint("No results for \"${current.query}\".")
                     }
