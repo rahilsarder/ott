@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { Channel } from '@ott/shared';
 import { HomeIcon, MoviesIcon, SearchIcon, SeriesIcon, TvIcon } from '@/components/icons';
+import { IHUB_LOGO_SRC, isIhubBrand } from '@/lib/brand';
 import { cn } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { LiveDot, LocalTime } from './ui';
@@ -59,7 +60,13 @@ export function TopNav() {
     >
       <nav className="flex items-center gap-8 px-4 py-3.5 md:px-12">
         <Link href="/" className="focus-brass text-[1.0625rem] font-semibold tracking-[0.16em] uppercase">
-          i<span className="text-brass">Hub</span>
+          {isIhubBrand() ? (
+            <img src={IHUB_LOGO_SRC} alt="iHub" className="h-7 w-auto" />
+          ) : (
+            <>
+              i<span className="text-brass">Hub</span>
+            </>
+          )}
         </Link>
 
         {/* On a phone these live in the tab bar, so the header stays minimal. */}
