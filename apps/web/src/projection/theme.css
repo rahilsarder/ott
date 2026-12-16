@@ -88,18 +88,23 @@
 /*
  * Shelf cards.
  *
- * Fixed widths rather than fractional columns: at 1900px a 1fr column makes a
- * 2:3 poster roughly 400×600, which swamps the page. A constant size also means
- * a card looks the same on every screen.
+ * Sized to track the Movies/Series grid's column rather than a fixed cap. That
+ * grid is 8 columns across (100vw − 212 sidebar − 48 padding − 70 gaps − ~17
+ * scrollbar), one column ≈ 12.5vw − 43px; the rest width sits a few px under
+ * that so a rail card never outgrows a grid poster. Up to ~1440px this matches
+ * the old 112–148px clamp, so laptops and phones are unchanged; beyond it the
+ * cards keep growing instead of freezing at 148px on a 2K/4K screen. Height is
+ * a 2:3 poster (1.5×) and the expanded card 2.3×. The upper caps only stop
+ * absurd sizes on ultra-wide windows.
  *
  * Hovering expands a card into the wide treatment and pushes the rest along.
  * One card rests expanded — the anchor — and yields as soon as the pointer
  * enters the shelf, so there is never more than one wide card at a time.
  */
 .shelf-row {
-  --card-rest: clamp(112px, 9vw, 148px);
-  --card-wide: clamp(240px, 21vw, 340px);
-  --card-h: clamp(168px, 13.5vw, 222px);
+  --card-rest: clamp(112px, calc(12.5vw - 47px), 440px);
+  --card-wide: clamp(240px, calc(28.75vw - 108px), 1012px);
+  --card-h: clamp(168px, calc(18.75vw - 70.5px), 660px);
 
   /*
    * Hover intent. Expanding waits; collapsing does not.
