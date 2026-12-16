@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { CreditSummary, TitleCard as TitleCardModel } from '@ott/shared';
 import { cn, formatClock, formatRating } from '@/lib/format';
+import { RAIL_ART_TALL_SIZES, RAIL_ART_WIDE_SIZES } from '@/lib/rail-sizes';
 import { Plate } from './Plate';
 import { LiveDot, LocalTime, Tag } from './ui';
 
@@ -150,7 +151,7 @@ export function ShelfCard({
           src={poster}
           alt=""
           fill
-          sizes="340px"
+          sizes={RAIL_ART_TALL_SIZES}
           className="art-tall absolute inset-0 object-cover"
         />
       )}
@@ -159,7 +160,7 @@ export function ShelfCard({
           src={backdrop}
           alt=""
           fill
-          sizes="340px"
+          sizes={RAIL_ART_WIDE_SIZES}
           className="art-wide absolute inset-0 object-cover"
         />
       )}
