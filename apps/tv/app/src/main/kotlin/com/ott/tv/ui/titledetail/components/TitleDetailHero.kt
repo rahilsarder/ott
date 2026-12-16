@@ -1,6 +1,7 @@
 package com.ott.tv.ui.titledetail.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,8 +29,10 @@ import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.ott.tv.data.model.TitleDetail
 import com.ott.tv.ui.nav.NavRailContentInset
+import com.ott.tv.ui.titledetail.resolutionLabel
 import com.ott.tv.ui.theme.Ash
 import com.ott.tv.ui.theme.Bone
+import com.ott.tv.ui.theme.Brass
 import com.ott.tv.ui.theme.Night
 import com.ott.tv.ui.theme.Night3
 
@@ -71,6 +75,9 @@ fun TitleDetailHero(
         detail.genres.take(2).joinToString(" · ") { it.name }.takeIf { it.isNotBlank() },
     )
 
+    // Movies only: a series' detail response carries no stream path.
+    val resolution = if (detail.type == "MOVIE") resolutionLabel(detail.streamPath) else null
+
     Box(modifier = modifier.fillMaxWidth().heightIn(min = 360.dp).background(Night3)) {
         AsyncImage(
             model = detail.backdropUrl ?: detail.posterUrl,
@@ -108,8 +115,16 @@ fun TitleDetailHero(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (facts.isNotEmpty()) {
-                Text(text = facts.joinToString("  ·  "), color = Ash, fontSize = 13.sp)
+            if (facts.isNotEmpty() || resolution != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (facts.isNotEmpty()) {
+                        Text(text = facts.joinToString("  ·  "), color = Ash, fontSize = 13.sp)
+                    }
+                    resolution?.let { ResolutionBadge(label = it) }
+                }
             }
             if (detail.synopsis.isNotBlank()) {
                 Text(
@@ -138,4 +153,19 @@ fun TitleDetailHero(
             }
         }
     }
+}
+
+/** A small outlined chip. 4K gets the brass accent; everything else stays quiet. */
+@Composable
+private fun ResolutionBadge(label: String) {
+    val tint = if (label == "4K") Brass else Ash
+    Text(
+        text = label,
+        color = if (label == "4K") Brass else Bone,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .border(1.dp, tint, RoundedCornerShape(3.dp))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }
