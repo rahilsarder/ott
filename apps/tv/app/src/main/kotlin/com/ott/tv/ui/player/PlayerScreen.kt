@@ -199,6 +199,10 @@ fun PlayerScreen(
     // only seeks when it is committed (700 ms after the last key, or at once on OK), so playback
     // carries on underneath meanwhile. Not for live streams, nor before a duration is known.
     val seekable = loadedSession != null && !loadedSession.isLive && durationMs > 0
+    // Whether the timeline can hold focus is deliberately not tied to `durationMs`: a token re-mint
+    // swaps the media item and the duration reads 0 for a moment, and removing the focused node
+    // then would drop focus to the root with the timeline still believing it has it.
+    val timelineFocusable = loadedSession != null && !loadedSession.isLive
     var scrub by remember(loadedSession?.id) { mutableStateOf<ScrubSession?>(null) }
     var scrubTargetMs by remember(loadedSession?.id) { mutableStateOf<Long?>(null) }
     var lastScrubKeyAt by remember { mutableStateOf(0L) }
@@ -388,7 +392,7 @@ fun PlayerScreen(
                         playbackSpeed = speed
                     },
                     scrubTargetMs = scrubTargetMs,
-                    seekable = seekable,
+                    seekable = timelineFocusable,
                     timelineFocusRequester = timelineFocusRequester,
                     onTimelineFocusChanged = { timelineFocused = it },
                     modifier = Modifier.alpha(if (controlsVisible) 1f else 0f),
