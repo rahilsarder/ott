@@ -134,7 +134,7 @@ fun BrowseScreen(
 
         if (languageMenuOpen) {
             val loaded = state as? BrowseUiState.Loaded
-            val languages = loaded?.facets?.language.orEmpty()
+            val languages = shortlistLanguages(loaded?.facets?.language.orEmpty())
             val selectedIndex = languages.indexOfFirst { it.value == loaded?.language }.let { if (it < 0) 0 else it + 1 }
             NavigableMenu(rowCount = languages.size + 1, selectedRowIndex = selectedIndex, onDismiss = { languageMenuOpen = false }) { requesterFor ->
                 MenuRow(
