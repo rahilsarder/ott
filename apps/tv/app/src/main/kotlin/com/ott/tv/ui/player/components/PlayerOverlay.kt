@@ -12,7 +12,6 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,12 +28,16 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.Text
+import com.ott.tv.ui.player.PLAYBACK_SPEEDS
+import com.ott.tv.ui.player.speedLabel
 import com.ott.tv.data.model.PlaybackSession
 import com.ott.tv.data.model.PlaybackTrack
 import com.ott.tv.ui.components.MenuRow
@@ -54,16 +57,6 @@ internal fun formatTimestamp(ms: Long): String {
         "%d:%02d".format(minutes, seconds)
     }
 }
-
-/** Matches the web player's own rate set (`PlayerControls.tsx`), so speed selection behaves
- *  the same on both platforms. */
-private val PLAYBACK_SPEEDS = listOf(
-    "1x" to 1f,
-    "1.25x" to 1.25f,
-    "1.5x" to 1.5f,
-    "1.75x" to 1.75f,
-    "2x" to 2f,
-)
 
 /** Which popup the overlay is showing, if any.
  *
@@ -224,10 +217,11 @@ fun PlayerOverlay(
                 IconButton(
                     onClick = { onMenuChange(PlayerMenu.Speed) },
                     modifier = Modifier
+                        .semantics { contentDescription = "Playback speed, ${speedLabel(playbackSpeed)}" }
                         .focusRequester(speedFocusRequester)
                         .onFocusChanged { if (it.isFocused) focusedButtonIndex = buttonRequesters.lastIndex },
                 ) {
-                    Icon(imageVector = Icons.Filled.Speed, contentDescription = "Playback speed")
+                    Text(text = speedLabel(playbackSpeed), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
