@@ -17,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import com.ott.tv.ui.components.focusZoom
 import com.ott.tv.data.model.TitleCard
 import com.ott.tv.ui.theme.Ash
 import com.ott.tv.ui.theme.Bone
@@ -39,7 +39,7 @@ fun PosterCard(title: TitleCard, onClick: () -> Unit, modifier: Modifier = Modif
     val focused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "posterScale")
 
-    Column(modifier = modifier.width(CardWidth).scale(scale)) {
+    Column(modifier = modifier.width(CardWidth).focusZoom(scale)) {
         Surface(
             onClick = onClick,
             interactionSource = interactionSource,
