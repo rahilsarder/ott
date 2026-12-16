@@ -195,6 +195,35 @@ fun PlayerScreen(
     var openMenu by remember { mutableStateOf<PlayerMenu?>(null) }
     var nextEpisodeFocused by remember { mutableStateOf(false) }
 
+    // Scrubbing the timeline. `scrub` is a pending move the viewer is still choosing; the video
+    // only seeks when it is committed (700 ms after the last key, or at once on OK), so playback
+    // carries on underneath meanwhile. Not for live streams, nor before a duration is known.
+    val seekable = loadedSession != null && !loadedSession.isLive && durationMs > 0
+    var scrub by remember(loadedSession?.id) { mutableStateOf<ScrubSession?>(null) }
+    var scrubTargetMs by remember(loadedSession?.id) { mutableStateOf<Long?>(null) }
+    var lastScrubKeyAt by remember { mutableStateOf(0L) }
+    var timelineFocused by remember { mutableStateOf(false) }
+    val timelineFocusRequester = remember { FocusRequester() }
+    val commitScrub: () -> Unit = {
+        scrub?.let {
+            player.seekTo(it.targetMs)
+            // The polled position below lags up to 500 ms, which would flash the old time on the
+            // bar between the jump and the next poll.
+            positionMs = it.targetMs
+        }
+        scrub = null
+        scrubTargetMs = null
+    }
+    val cancelScrub: () -> Unit = {
+        scrub = null
+        scrubTargetMs = null
+    }
+    LaunchedEffect(lastScrubKeyAt) {
+        if (scrub == null) return@LaunchedEffect
+        delay(SCRUB_COMMIT_DELAY_MS)
+        commitScrub()
+    }
+
     // Controls auto-hide after 4s of inactivity, reappearing on any key press. While hidden,
     // the press that reveals them is consumed for that alone — it does not also seek or
     // toggle play/pause, matching the standard TV-player convention (Netflix, YouTube TV).
@@ -232,11 +261,44 @@ fun PlayerScreen(
                 // the menu ever saw it — and blank the menu along with the controls, which is
                 // exactly what "only Down works, Up collapses everything" was.
                 if (openMenu != null) return@onPreviewKeyEvent false
-                // Never swallow Back, even while "revealing" — it must always reach the
-                // NavHost so it can pop back to the previous screen. Found live: with this
-                // check missing, a Back press while controls were hidden only revealed them
-                // instead of exiting the player.
-                if (event.key == Key.Back) return@onPreviewKeyEvent false
+                // Back never gets swallowed for "revealing" — it must reach the NavHost so it can
+                // pop back to the previous screen. Found live: with this check missing, a Back
+                // press while controls were hidden only revealed them instead of exiting the
+                // player. The one exception is a pending scrub: the first Back just cancels it
+                // (no seek), and a second Back leaves the player as usual.
+                if (event.key == Key.Back) {
+                    if (scrub == null) return@onPreviewKeyEvent false
+                    cancelScrub()
+                    interactionTick++
+                    return@onPreviewKeyEvent true
+                }
+                // Left/Right scrub the timeline — including while the controls are hidden, where
+                // they open the controls straight into scrubbing. This is a deliberate exception
+                // to "a press that reveals the controls does nothing else" below.
+                if ((event.key == Key.DirectionLeft || event.key == Key.DirectionRight) &&
+                    seekable && (!controlsVisible || timelineFocused)
+                ) {
+                    if (!controlsVisible) runCatching { timelineFocusRequester.requestFocus() }
+                    interactionTick++
+                    val session = scrub ?: ScrubSession(player.currentPosition, durationMs).also { scrub = it }
+                    val eventTime = event.nativeKeyEvent.eventTime
+                    session.onPress(
+                        direction = if (event.key == Key.DirectionLeft) -1 else 1,
+                        isRepeat = event.nativeKeyEvent.repeatCount > 0,
+                        nowMs = eventTime,
+                    )
+                    scrubTargetMs = session.targetMs
+                    lastScrubKeyAt = eventTime
+                    return@onPreviewKeyEvent true
+                }
+                // Any other key settles a pending scrub first. OK on the timeline is the "go now"
+                // key, so it is spent on that alone.
+                if (scrub != null) {
+                    commitScrub()
+                    if (timelineFocused && (event.key == Key.DirectionCenter || event.key == Key.Enter)) {
+                        return@onPreviewKeyEvent true
+                    }
+                }
                 // The prompt stays visible after the controls fade, so an OK press aimed at it
                 // has to reach it rather than being spent revealing chrome the viewer did not
                 // ask for. Scoped to OK only: arrow keys still reveal the controls first, so
@@ -250,11 +312,29 @@ fun PlayerScreen(
                     interactionTick++
                     return@onPreviewKeyEvent true
                 }
-                // Up dismisses the controls on demand. Deliberately does not bump
-                // interactionTick: that would re-trigger the auto-hide effect, which starts by
-                // setting controlsVisible = true and would undo this immediately.
+                // OK on the focused timeline (nothing pending) is play/pause.
+                if (timelineFocused && (event.key == Key.DirectionCenter || event.key == Key.Enter)) {
+                    if (player.isPlaying) player.pause() else player.play()
+                    interactionTick++
+                    return@onPreviewKeyEvent true
+                }
+                // Up from the buttons climbs to the timeline; Up from the timeline (or anywhere
+                // when there is nothing to scrub) dismisses the controls on demand. Dismissing
+                // deliberately does not bump interactionTick: that would re-trigger the auto-hide
+                // effect, which starts by setting controlsVisible = true and would undo this.
                 if (event.key == Key.DirectionUp) {
-                    controlsVisible = false
+                    if (seekable && !timelineFocused) {
+                        runCatching { timelineFocusRequester.requestFocus() }
+                        interactionTick++
+                    } else {
+                        controlsVisible = false
+                    }
+                    return@onPreviewKeyEvent true
+                }
+                // Down from the timeline drops back to Play/Pause.
+                if (timelineFocused && event.key == Key.DirectionDown) {
+                    runCatching { playPauseFocusRequester.requestFocus() }
+                    interactionTick++
                     return@onPreviewKeyEvent true
                 }
                 interactionTick++
@@ -307,6 +387,10 @@ fun PlayerScreen(
                         player.setPlaybackSpeed(speed)
                         playbackSpeed = speed
                     },
+                    scrubTargetMs = scrubTargetMs,
+                    seekable = seekable,
+                    timelineFocusRequester = timelineFocusRequester,
+                    onTimelineFocusChanged = { timelineFocused = it },
                     modifier = Modifier.alpha(if (controlsVisible) 1f else 0f),
                 )
 

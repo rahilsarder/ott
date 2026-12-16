@@ -1,15 +1,12 @@
 package com.ott.tv.ui.player.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
@@ -24,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -45,11 +41,9 @@ import com.ott.tv.ui.components.MenuRow
 import com.ott.tv.ui.components.NavigableMenu
 import com.ott.tv.ui.theme.Ash
 import com.ott.tv.ui.theme.Bone
-import com.ott.tv.ui.theme.Brass
-import com.ott.tv.ui.theme.Night3
 
 /** m:ss under an hour, h:mm:ss at or over it — the convention every TV player uses. */
-private fun formatTimestamp(ms: Long): String {
+internal fun formatTimestamp(ms: Long): String {
     val totalSeconds = (ms / 1000).coerceAtLeast(0)
     val hours = totalSeconds / 3600
     val minutes = (totalSeconds % 3600) / 60
@@ -99,6 +93,10 @@ fun PlayerOverlay(
     onSkipForward: () -> Unit,
     onSelectSubtitle: (Int?) -> Unit,
     onSelectSpeed: (Float) -> Unit,
+    scrubTargetMs: Long?,
+    seekable: Boolean,
+    timelineFocusRequester: FocusRequester,
+    onTimelineFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // The control row drives its own left/right focus order directly, instead of relying on
@@ -141,13 +139,21 @@ fun PlayerOverlay(
             modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(48.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ProgressBar(positionMs = positionMs, durationMs = durationMs, modifier = Modifier.fillMaxWidth())
+            Timeline(
+                positionMs = positionMs,
+                durationMs = durationMs,
+                scrubTargetMs = scrubTargetMs,
+                seekable = seekable,
+                focusRequester = timelineFocusRequester,
+                onFocusChanged = onTimelineFocusChanged,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(text = formatTimestamp(positionMs), color = Ash, fontSize = 12.sp)
+                Text(text = formatTimestamp(scrubTargetMs ?: positionMs), color = Ash, fontSize = 12.sp)
                 Text(
                     text = if (session.isLive) "LIVE" else formatTimestamp(durationMs),
                     color = Ash,
@@ -249,14 +255,6 @@ fun PlayerOverlay(
             )
         }
 
-    }
-}
-
-@Composable
-fun ProgressBar(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier) {
-    val fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    Box(modifier = modifier.height(4.dp).clip(RoundedCornerShape(2.dp)).background(Night3)) {
-        Box(modifier = Modifier.fillMaxWidth(fraction).fillMaxSize().background(Brass))
     }
 }
 
