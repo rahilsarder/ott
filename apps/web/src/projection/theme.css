@@ -37,24 +37,34 @@
 }
 
 :root {
-  /* The signature: a torn-ticket chamfer on the top-right of every surface.
-     One shape language repeated is what makes an interface recognisable. */
-  --chamfer-lg: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
-  --chamfer-md: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
-  --chamfer-sm: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);
-
   /* Film grain, inline so nothing is fetched at runtime. */
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
 }
 
+/* Surface corners. The names date from the chamfered first version. */
 .chamfer-lg {
-  clip-path: var(--chamfer-lg);
+  border-radius: 16px;
 }
 .chamfer-md {
-  clip-path: var(--chamfer-md);
+  border-radius: 10px;
 }
 .chamfer-sm {
-  clip-path: var(--chamfer-sm);
+  border-radius: 8px;
+}
+
+/* The floating material: the navigation and anything else that sits on artwork. */
+.glass {
+  background: rgb(26 23 19 / 0.62);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-top-color: rgb(255 255 255 / 0.18);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--color-night-3);
+    backdrop-filter: none;
+  }
 }
 
 /* Grain sits above artwork but below text. */
@@ -86,119 +96,55 @@
 }
 
 /*
- * Shelf cards.
+ * Home rails.
  *
- * Sized to track the Movies/Series grid's column rather than a fixed cap. That
- * grid is 8 columns across (100vw − 212 sidebar − 48 padding − 70 gaps − ~17
- * scrollbar), one column ≈ 12.5vw − 43px; the rest width sits a few px under
- * that so a rail card never outgrows a grid poster. Up to ~1440px this matches
- * the old 112–148px clamp, so laptops and phones are unchanged; beyond it the
- * cards keep growing instead of freezing at 148px on a 2K/4K screen. Height is
- * a 2:3 poster (1.5×) and the expanded card 2.3×. The upper caps only stop
- * absurd sizes on ultra-wide windows.
- *
- * Hovering expands a card into the wide treatment and pushes the rest along.
- * One card rests expanded — the anchor — and yields as soon as the pointer
- * enters the shelf, so there is never more than one wide card at a time.
+ * Both sizes follow the window so a 2K or 4K screen gets bigger artwork instead
+ * of more of it. lib/rail-sizes.ts repeats the vw terms for next/image.
  */
-.shelf-row {
-  --card-rest: clamp(112px, calc(12.5vw - 47px), 440px);
-  --card-wide: clamp(240px, calc(28.75vw - 108px), 1012px);
-  --card-h: clamp(168px, calc(18.75vw - 70.5px), 660px);
-
-  /*
-   * Hover intent. Expanding waits; collapsing does not.
-   *
-   * A pointer crossing a shelf on its way somewhere else passes over each card
-   * in well under 150ms, and without this every one of them starts animating —
-   * which is what makes a quick sweep look like it is stuttering. A CSS delay
-   * is enough on its own: if the pointer leaves before the delay elapses the
-   * transition never starts, so only a card you actually settle on responds.
-   */
-  --intent-in: 150ms;
-  --intent-out: 80ms;
-}
-
-.shelf-card {
-  width: var(--card-rest);
-  height: var(--card-h);
-  transition: width 300ms var(--ease-lamp) var(--intent-out);
-}
-
-.shelf-card.is-anchor {
-  width: var(--card-wide);
-}
-
-/* Touch has no hover, so the anchor simply stays expanded there. */
-@media (hover: hover) {
-  .shelf-row:hover .shelf-card.is-anchor {
-    width: var(--card-rest);
-    transition-delay: var(--intent-in);
-  }
-  /* Last, so the pointed-at card wins over the resting anchor rule above. */
-  .shelf-row .shelf-card:hover,
-  .shelf-row .shelf-card:focus-visible {
-    width: var(--card-wide);
-    transition-delay: var(--intent-in);
-  }
+:root {
+  --poster-w: clamp(132px, 13vw, 440px);
+  --slice-w: clamp(64px, 7.5vw, 240px);
+  --slice-wide: clamp(300px, 40vw, 1200px);
+  --slice-h: clamp(260px, 21vw, 720px);
 }
 
 /*
- * Artwork follows the width: portrait art while narrow, the backdrop once wide.
- * Same cascade as the widths above so the two can never disagree.
+ * The focus rail: narrow slices, one of them open. Which one is state in
+ * FocusRail.tsx, so hover, keyboard and touch all drive the same thing.
  */
-.shelf-card .art-wide,
-.shelf-card .art-tall,
-.shelf-card .on-wide {
-  /* Same delays as the width, so the artwork can never lead or lag it. */
-  transition: opacity 300ms var(--ease-lamp) var(--intent-out);
+.slice {
+  width: var(--slice-w);
+  height: var(--slice-h);
+  transition: width 500ms var(--ease-lamp);
 }
-.shelf-card .art-wide,
-.shelf-card .on-wide {
+.slice.is-open {
+  width: min(var(--slice-wide), 82vw);
+}
+.slice .slice-wide,
+.slice .slice-more {
   opacity: 0;
+  transition: opacity 300ms var(--ease-lamp);
 }
-.shelf-card .art-tall {
+.slice .slice-tall {
+  transition: opacity 300ms var(--ease-lamp);
+}
+.slice.is-open .slice-wide,
+.slice.is-open .slice-more {
   opacity: 1;
 }
-
-.shelf-card.is-anchor .art-wide,
-.shelf-card.is-anchor .on-wide {
-  opacity: 1;
-}
-.shelf-card.is-anchor .art-tall {
+.slice.is-open .slice-tall {
   opacity: 0;
 }
-
-@media (hover: hover) {
-  .shelf-row:hover .shelf-card.is-anchor .art-wide,
-  .shelf-row:hover .shelf-card.is-anchor .on-wide {
-    opacity: 0;
-    transition-delay: var(--intent-in);
-  }
-  .shelf-row:hover .shelf-card.is-anchor .art-tall {
-    opacity: 1;
-    transition-delay: var(--intent-in);
-  }
-
-  .shelf-row .shelf-card:hover .art-wide,
-  .shelf-row .shelf-card:focus-visible .art-wide,
-  .shelf-row .shelf-card:hover .on-wide,
-  .shelf-row .shelf-card:focus-visible .on-wide {
-    opacity: 1;
-    transition-delay: var(--intent-in);
-  }
-  .shelf-row .shelf-card:hover .art-tall,
-  .shelf-row .shelf-card:focus-visible .art-tall {
-    opacity: 0;
-    transition-delay: var(--intent-in);
-  }
+/* Buttons in a closed slice must not be reachable or clickable. */
+.slice:not(.is-open) .slice-more {
+  visibility: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shelf-card,
-  .shelf-card .art-wide,
-  .shelf-card .art-tall,
-  .shelf-card .on-wide {
+  .slice,
+  .slice .slice-wide,
+  .slice .slice-tall,
+  .slice .slice-more {
     transition: none;
   }
 }

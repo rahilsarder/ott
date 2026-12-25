@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { shiftCues } from './subtitle-offset';
 
 export interface SubtitleOption {
   index: number;
@@ -62,5 +63,30 @@ export function useSubtitleTracks(videoRef: React.RefObject<HTMLVideoElement | n
     [videoRef],
   );
 
-  return { options, active, select };
+  // Per track, for this viewing only: a different file has a different error.
+  const [offsets, setOffsets] = useState<Record<number, number>>({});
+  const offset = active === null ? 0 : (offsets[active] ?? 0);
+
+  const setOffset = useCallback(
+    (seconds: number) => {
+      if (active !== null) setOffsets((all) => ({ ...all, [active]: seconds }));
+    },
+    [active],
+  );
+
+  // Cues arrive after the track is turned on, and HLS ones keep arriving, so the
+  // shift is re-applied as playback goes. Already-shifted cues are left alone.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || active === null) return;
+    const apply = () => {
+      const cues = video.textTracks[active]?.cues;
+      if (cues) shiftCues(cues, offset);
+    };
+    apply();
+    video.addEventListener('timeupdate', apply);
+    return () => video.removeEventListener('timeupdate', apply);
+  }, [videoRef, active, offset]);
+
+  return { options, active, select, offset, setOffset };
 }

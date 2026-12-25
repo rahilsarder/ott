@@ -25,7 +25,6 @@ const NAV = [
 export function TopNav() {
   const pathname = usePathname();
   const { user, profile } = useSession();
-  const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
@@ -38,30 +37,18 @@ export function TopNav() {
   // Route changes should never leave the menu hanging open behind a new page.
   useEffect(() => setMenuOpen(false), [pathname]);
 
-  // Gains a ground once it lifts off the top of the page.
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
   return (
     /*
-     * Sticky rather than fixed, so anything rendered after it — the on-air
-     * strip especially — flows underneath instead of being covered. Fixed
-     * would need every page to reserve the header's height by hand.
+     * A glass pill that floats over the page. The header stays in the flow (and
+     * keeps its 4rem) so ordinary pages need no offset; pages that want artwork
+     * under the pill pull it up with -mt-16. The empty space either side lets
+     * clicks through to what is underneath.
      */
-    <header
-      className={cn(
-        'sticky top-0 z-50 transition-colors duration-300',
-        scrolled ? 'bg-night/95 backdrop-blur' : 'bg-night',
-      )}
-    >
-      <nav className="flex items-center gap-8 px-4 py-3.5 md:px-12">
-        <Link href="/" className="focus-brass text-[1.0625rem] font-semibold tracking-[0.16em] uppercase">
+    <header className="pointer-events-none sticky top-0 z-50 flex h-16 items-center justify-center px-4">
+      <nav className="glass pointer-events-auto flex items-center gap-1 rounded-full p-1.5">
+        <Link href="/" className="focus-brass rounded-full px-3 text-[0.9375rem] font-semibold tracking-[0.14em] uppercase">
           {isIhubBrand() ? (
-            <img src={IHUB_LOGO_SRC} alt="iHub" className="h-7 w-auto" />
+            <img src={IHUB_LOGO_SRC} alt="iHub" className="h-6 w-auto" />
           ) : (
             <>
               i<span className="text-brass">Hub</span>
@@ -69,16 +56,16 @@ export function TopNav() {
           )}
         </Link>
 
-        {/* On a phone these live in the tab bar, so the header stays minimal. */}
-        <ul className="hidden gap-6 md:flex">
+        {/* On a phone these live in the tab bar, so the pill stays minimal. */}
+        <ul className="hidden gap-1 md:flex">
           {NAV.map((item) => (
             <li key={item.href}>
               <Link
                 href={item.href}
                 aria-current={pathname === item.href ? 'page' : undefined}
                 className={cn(
-                  'focus-brass text-[0.8125rem] transition hover:text-brass-hot',
-                  pathname === item.href ? 'text-bone' : 'text-ash',
+                  'focus-brass block rounded-full px-3.5 py-1.5 text-[0.8125rem] transition hover:bg-bone/10 hover:text-bone',
+                  pathname === item.href ? 'bg-bone/10 text-bone' : 'text-[#b8afa3]',
                 )}
               >
                 {item.label}
@@ -95,13 +82,13 @@ export function TopNav() {
          * in directly at /login.
          */}
         {user && (
-          <div className="relative ml-auto">
+          <div className="relative ml-1">
             <button
               onClick={() => setMenuOpen((open) => !open)}
               aria-label="Account menu"
               aria-expanded={menuOpen}
               aria-haspopup="menu"
-              className="focus-brass grid size-7 place-items-center overflow-hidden rounded-full bg-linear-to-br from-brass to-[#6e4e15] text-[0.6875rem] font-semibold text-night"
+              className="focus-brass grid size-8 place-items-center overflow-hidden rounded-full bg-linear-to-br from-brass to-[#6e4e15] text-[0.6875rem] font-semibold text-night"
             >
               {avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a small fixed-size external avatar, not worth next/image's optimization pipeline
@@ -156,7 +143,7 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
       />
       <div
         role="menu"
-        className="chamfer-md absolute right-0 top-10 z-50 w-52 border border-hairline bg-night/97 py-1 backdrop-blur"
+        className="chamfer-md absolute top-11 right-0 z-50 w-52 border border-hairline bg-night/97 py-1 backdrop-blur"
       >
         <div className="border-b border-hairline px-4 py-2.5">
           <p className="truncate text-sm font-medium">{profile?.name ?? user?.name}</p>
@@ -202,8 +189,8 @@ export function TabBar() {
             aria-current={active ? 'page' : undefined}
             className="focus-brass flex flex-1 flex-col items-center gap-1 no-underline"
           >
-            <Icon className={cn('size-5 transition', active ? 'text-brass-hot' : 'text-ash-dim')} />
-            <span className={cn('label-mono text-[0.4375rem]', active ? 'text-brass-hot' : 'text-ash-dim')}>
+            <Icon className={cn('size-5 transition', active ? 'text-brass-hot' : 'text-ash')} />
+            <span className={cn('text-[0.625rem]', active ? 'text-brass-hot' : 'text-ash')}>
               {item.label}
             </span>
           </Link>

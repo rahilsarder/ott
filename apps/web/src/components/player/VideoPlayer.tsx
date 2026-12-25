@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { PlaybackSession } from '@ott/shared';
+import { useQuery } from '@tanstack/react-query';
+import type { ChannelGroup, PlaybackSession } from '@ott/shared';
 import { api } from '@/lib/api';
 import { cn, formatClock } from '@/lib/format';
 import { getLocalProgress, saveLocalProgress } from '@/lib/local-progress';
@@ -11,6 +12,7 @@ import type { GestureAction, SwipeSide } from '@/lib/player-gestures';
 import { useSession } from '@/lib/session';
 import { useHlsPlayer } from '@/lib/use-hls-player';
 import { useSubtitleTracks } from '@/lib/use-subtitle-tracks';
+import { ChannelStrip } from './ChannelStrip';
 import { GestureLayer } from './GestureLayer';
 import { PlayerControls } from './PlayerControls';
 import { NextEpisodeCard } from './NextEpisodeCard';
@@ -101,6 +103,12 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
     onTokenExpired: remintToken,
   });
   const subtitleTracks = useSubtitleTracks(videoRef);
+  const { data: channels = [] } = useQuery({
+    queryKey: ['channels'],
+    queryFn: () => api<ChannelGroup[]>('/channels'),
+    enabled: initial.kind === 'channel',
+    select: (groups) => groups.flatMap((group) => group.channels),
+  });
 
   /** Re-mint first, then force the player to re-attach even if the URL is unchanged. */
   const retry = useCallback(async () => {
@@ -540,13 +548,13 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
             <div className="flex justify-center gap-3">
               <button
                 onClick={() => void retry()}
-                className="chamfer-sm focus-brass bg-brass px-5 py-2 font-semibold text-[#17110a] transition hover:bg-brass-hot"
+                className="focus-brass rounded-full bg-bone px-5 py-2 font-semibold text-night transition hover:bg-white"
               >
                 Try again
               </button>
               <button
                 onClick={goBack}
-                className="chamfer-sm focus-brass bg-bone/10 px-5 py-2 font-semibold text-bone transition hover:bg-bone/20"
+                className="focus-brass rounded-full bg-bone/10 px-5 py-2 font-semibold text-bone transition hover:bg-bone/20"
               >
                 Go back
               </button>
@@ -558,6 +566,8 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
       {nextCardTrigger && session.nextEpisodeId && (
         <NextEpisodeCard
           autoAdvance={nextCardTrigger === 'ended'}
+          episodeId={session.nextEpisodeId}
+          fallbackImage={session.backdropUrl}
           onPlay={() => router.replace(`/watch/episode/${session.nextEpisodeId}`)}
           onDismiss={() => {
             nextCardDismissedRef.current = true;
@@ -580,6 +590,17 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
         currentQuality={player.currentQuality}
         subtitleOptions={subtitleTracks.options}
         activeSubtitle={subtitleTracks.active}
+        subtitleOffset={subtitleTracks.offset}
+        onSubtitleOffset={subtitleTracks.setOffset}
+        channelStrip={
+          session.kind === 'channel' && channels.length > 1 ? (
+            <ChannelStrip
+              channels={channels}
+              currentId={session.id}
+              onPick={(id) => router.replace(`/watch/channel/${id}`)}
+            />
+          ) : null
+        }
         onTogglePlay={togglePlay}
         onSeek={seekTo}
         onSeekBy={seekBy}

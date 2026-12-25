@@ -1,11 +1,12 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PlaybackSession } from '@ott/shared';
 import type { HlsQuality } from '@/lib/use-hls-player';
 import type { SubtitleOption } from '@/lib/use-subtitle-tracks';
 import { cn, formatClock } from '@/lib/format';
 import { timeFromPointer } from '@/lib/scrub';
+import { formatOffset } from '@/lib/subtitle-offset';
 import { LiveDot } from '@/projection/ui';
 import {
   ArrowLeftIcon,
@@ -19,12 +20,11 @@ import {
   PlayIcon,
   PreviousEpisodeIcon,
   SettingsIcon,
-  SpeedIcon,
-  SubtitlesIcon,
   VolumeIcon,
 } from '@/components/icons';
 
 const PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2];
+const OFFSET_STEP_SEC = 0.5;
 
 interface Props {
   session: PlaybackSession;
@@ -40,6 +40,10 @@ interface Props {
   currentQuality: number;
   subtitleOptions: SubtitleOption[];
   activeSubtitle: number | null;
+  subtitleOffset: number;
+  onSubtitleOffset: (seconds: number) => void;
+  /** Live only: the channel strip, when there is more than one channel. */
+  channelStrip: React.ReactNode;
   onTogglePlay: () => void;
   onSeek: (value: number) => void;
   onSeekBy: (delta: number) => void;
@@ -69,9 +73,12 @@ export function PlayerControls(props: Props) {
     currentQuality,
     subtitleOptions,
     activeSubtitle,
+    subtitleOffset,
+    channelStrip,
   } = props;
 
-  const [openMenu, setOpenMenu] = useState<'quality' | 'subtitles' | 'speed' | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [stripOpen, setStripOpen] = useState(true);
   const trackRef = useRef<HTMLDivElement>(null);
   // Where the finger is on the timeline while dragging; null when not scrubbing. The video itself
   // only seeks on release, so dragging never makes the HLS player reload dozens of times.
@@ -82,6 +89,33 @@ export function PlayerControls(props: Props) {
   const progress = duration > 0 ? Math.min(100, (shownTime / duration) * 100) : 0;
   const timeAt = (clientX: number) =>
     timeFromPointer(clientX, trackRef.current?.getBoundingClientRect() ?? { left: 0, width: 0 }, duration);
+
+  const subtitleLabel = subtitleOptions.find((t) => t.index === activeSubtitle)?.label ?? 'Off';
+  const height = qualities.find((q) => q.index === currentQuality)?.height;
+  const qualityLabel = height ? `${height}p` : 'Auto';
+
+  // The controls must not fade out from under an open panel, and Escape closes it
+  // before it leaves the player (captured, so the player never sees the key).
+  const { onScrubbingChange } = props;
+  useEffect(() => {
+    if (!panelOpen) return;
+    onScrubbingChange(true);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopImmediatePropagation();
+      setPanelOpen(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      onScrubbingChange(false);
+    };
+  }, [panelOpen, onScrubbingChange]);
+
+  // A tap on the picture hides the controls; the panel goes with them.
+  useEffect(() => {
+    if (!visible) setPanelOpen(false);
+  }, [visible]);
 
   return (
     /*
@@ -100,18 +134,18 @@ export function PlayerControls(props: Props) {
           onClick={props.onBack}
           aria-label="Back"
           className={cn(
-            'focus-brass chamfer-sm bg-night/50 p-2.5 backdrop-blur transition hover:bg-night/80',
+            'focus-brass glass rounded-full p-2.5 transition hover:text-brass-hot',
             visible && 'pointer-events-auto',
           )}
         >
           <ArrowLeftIcon className="h-6 w-6" />
         </button>
         <div className="min-w-0 pt-1">
-          <h1 className="truncate text-lg font-semibold text-bone drop-shadow md:text-2xl">{session.title}</h1>
+          <h1 className="truncate text-lg font-medium tracking-[-0.025em] text-bone drop-shadow md:text-2xl">{session.title}</h1>
           {session.subtitle && <p className="truncate text-sm text-ash">{session.subtitle}</p>}
         </div>
         {session.isLive && (
-          <span className="label-mono ml-auto flex shrink-0 items-center gap-1.5 bg-night/60 px-2.5 py-1.5 text-brass-hot backdrop-blur">
+          <span className="glass ml-auto flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-brass-hot">
             <LiveDot />
             Live
           </span>
@@ -121,7 +155,97 @@ export function PlayerControls(props: Props) {
       {/* Only the timeline and the button row take touches. The gradient padding around them must
           stay transparent to pointer events, or on a landscape phone it would swallow most of the
           screen and double-tap/hold/swipe would only work in a thin middle band while controls show. */}
-      <div className="bg-gradient-to-t from-night/95 via-night/55 to-transparent px-5 pt-16 pb-5 md:px-8 md:pb-7">
+      <div className="flex min-h-0 flex-col justify-end gap-3 bg-gradient-to-t from-night/80 to-transparent p-3 pt-10 md:p-6 md:pt-16">
+        {panelOpen && (
+          <div
+            role="group"
+            aria-label="Playback settings"
+            className={cn(
+              'glass no-scrollbar flex max-w-full flex-wrap gap-x-8 gap-y-4 self-end overflow-y-auto rounded-2xl p-5 text-sm',
+              visible && 'pointer-events-auto',
+            )}
+          >
+            {subtitleOptions.length > 0 && (
+              <div className="flex min-w-48 flex-col">
+                <PanelHead>Subtitles</PanelHead>
+                <Option label="Off" active={activeSubtitle === null} onClick={() => props.onSubtitleSelect(null)} />
+                {subtitleOptions.map((t) => (
+                  <Option
+                    key={t.index}
+                    label={t.label}
+                    active={activeSubtitle === t.index}
+                    onClick={() => props.onSubtitleSelect(t.index)}
+                  />
+                ))}
+                {activeSubtitle !== null && (
+                  <>
+                    <PanelHead className="mt-3">Timing</PanelHead>
+                    <div className="flex items-center gap-2">
+                      <Step
+                        label="Show subtitles earlier"
+                        onClick={() => props.onSubtitleOffset(subtitleOffset - OFFSET_STEP_SEC)}
+                      >
+                        −
+                      </Step>
+                      <span className="min-w-16 text-center tabular-nums" aria-live="polite">
+                        {formatOffset(subtitleOffset)}
+                      </span>
+                      <Step
+                        label="Show subtitles later"
+                        onClick={() => props.onSubtitleOffset(subtitleOffset + OFFSET_STEP_SEC)}
+                      >
+                        +
+                      </Step>
+                      {subtitleOffset !== 0 && (
+                        <button
+                          onClick={() => props.onSubtitleOffset(0)}
+                          className="focus-brass rounded-full px-2 py-1 text-brass"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {qualities.length > 1 && (
+              <div className="flex min-w-24 flex-col">
+                <PanelHead>Quality</PanelHead>
+                <Option label="Auto" active={currentQuality === -1} onClick={() => props.onQuality(-1)} />
+                {qualities.map((q) => (
+                  <Option
+                    key={q.index}
+                    label={`${q.height}p`}
+                    active={currentQuality === q.index}
+                    onClick={() => props.onQuality(q.index)}
+                  />
+                ))}
+              </div>
+            )}
+
+            {!session.isLive && (
+              <div className="flex min-w-24 flex-col">
+                <PanelHead>Speed</PanelHead>
+                {PLAYBACK_RATES.map((rate) => (
+                  <Option
+                    key={rate}
+                    label={`${rate}×`}
+                    active={playbackRate === rate}
+                    onClick={() => props.onPlaybackRate(rate)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {channelStrip && stripOpen && !panelOpen && (
+          <div className={cn('min-w-0', visible && 'pointer-events-auto')}>{channelStrip}</div>
+        )}
+
+        <div className={cn('glass rounded-2xl px-3 py-2.5 md:px-5 md:py-3.5', visible && 'pointer-events-auto')}>
         {!session.isLive && (
           <div
             ref={trackRef}
@@ -247,95 +371,38 @@ export function PlayerControls(props: Props) {
             />
           </div>
 
-          <span className="label-mono shrink-0 tabular-nums text-ash">
+          <span className="shrink-0 text-xs tabular-nums text-[#b8afa3]">
             {session.isLive ? 'Live' : `${formatClock(currentTime)} / ${formatClock(duration)}`}
           </span>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 md:gap-3">
-            {subtitleOptions.length > 0 && (
-              <div className="relative">
-                <ControlButton
-                  onClick={() => setOpenMenu((m) => (m === 'subtitles' ? null : 'subtitles'))}
-                  label="Subtitles"
-                >
-                  <SubtitlesIcon className={cn('h-5 w-5 md:h-6 md:w-6', activeSubtitle !== null && 'text-brass-hot')} />
-                </ControlButton>
-                {openMenu === 'subtitles' && (
-                  <div className="chamfer-sm absolute right-0 bottom-12 w-44 overflow-hidden border border-hairline bg-night/97 py-1 text-sm backdrop-blur">
-                    <MenuOption
-                      label="Off"
-                      active={activeSubtitle === null}
-                      onClick={() => {
-                        props.onSubtitleSelect(null);
-                        setOpenMenu(null);
-                      }}
-                    />
-                    {subtitleOptions.map((t) => (
-                      <MenuOption
-                        key={t.index}
-                        label={t.label}
-                        active={activeSubtitle === t.index}
-                        onClick={() => {
-                          props.onSubtitleSelect(t.index);
-                          setOpenMenu(null);
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 md:gap-2">
+            {channelStrip && (
+              <Pill on={stripOpen} onClick={() => setStripOpen((open) => !open)}>
+                Channels
+              </Pill>
             )}
-
-            {qualities.length > 1 && (
-              <div className="relative">
-                <ControlButton onClick={() => setOpenMenu((m) => (m === 'quality' ? null : 'quality'))} label="Quality">
-                  <SettingsIcon className="h-5 w-5 md:h-6 md:w-6" />
-                </ControlButton>
-                {openMenu === 'quality' && (
-                  <div className="chamfer-sm absolute right-0 bottom-12 w-40 overflow-hidden border border-hairline bg-night/97 py-1 text-sm backdrop-blur">
-                    <MenuOption
-                      label="Auto"
-                      active={currentQuality === -1}
-                      onClick={() => {
-                        props.onQuality(-1);
-                        setOpenMenu(null);
-                      }}
-                    />
-                    {qualities.map((q) => (
-                      <MenuOption
-                        key={q.index}
-                        label={`${q.height}p`}
-                        active={currentQuality === q.index}
-                        onClick={() => {
-                          props.onQuality(q.index);
-                          setOpenMenu(null);
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="relative">
-              <ControlButton onClick={() => setOpenMenu((m) => (m === 'speed' ? null : 'speed'))} label="Playback speed">
-                <SpeedIcon className={cn('h-5 w-5 md:h-6 md:w-6', playbackRate !== 1 && 'text-brass-hot')} />
-              </ControlButton>
-              {openMenu === 'speed' && (
-                <div className="chamfer-sm absolute right-0 bottom-12 w-32 overflow-hidden border border-hairline bg-night/97 py-1 text-sm backdrop-blur">
-                  {PLAYBACK_RATES.map((rate) => (
-                    <MenuOption
-                      key={rate}
-                      label={`${rate}x`}
-                      active={playbackRate === rate}
-                      onClick={() => {
-                        props.onPlaybackRate(rate);
-                        setOpenMenu(null);
-                      }}
-                    />
-                  ))}
-                </div>
+            {/* Each names its current value; a phone has room for one button only. */}
+            <div className="hidden items-center gap-2 sm:flex">
+              {subtitleOptions.length > 0 && (
+                <Pill on={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
+                  Subtitles: {subtitleLabel}
+                </Pill>
               )}
+              {qualities.length > 1 && (
+                <Pill on={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
+                  {qualityLabel}
+                </Pill>
+              )}
+              {!session.isLive && (
+                <Pill on={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
+                  {playbackRate}×
+                </Pill>
+              )}
+            </div>
+            <div className="sm:hidden">
+              <ControlButton onClick={() => setPanelOpen((open) => !open)} label="Settings">
+                <SettingsIcon className="h-5 w-5" />
+              </ControlButton>
             </div>
 
             <ControlButton onClick={props.onToggleFullscreen} label="Fullscreen">
@@ -347,8 +414,41 @@ export function PlayerControls(props: Props) {
             </ControlButton>
           </div>
         </div>
+        </div>
       </div>
     </div>
+  );
+}
+
+function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-expanded={on}
+      className={cn(
+        'focus-brass max-w-48 truncate rounded-full px-3.5 py-1.5 text-[0.8125rem] transition',
+        on ? 'bg-bone text-night' : 'bg-bone/10 text-bone hover:bg-bone/20',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function PanelHead({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <h3 className={cn('mb-1 text-xs text-brass', className)}>{children}</h3>;
+}
+
+function Step({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="focus-brass grid size-9 place-items-center rounded-full bg-bone/10 text-base transition hover:bg-bone/20"
+    >
+      {children}
+    </button>
   );
 }
 
@@ -376,17 +476,21 @@ function ControlButton({
   );
 }
 
-function MenuOption({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+function Option({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
-        'flex w-full items-center justify-between px-4 py-2 text-left text-ash transition hover:bg-brass/10 hover:text-bone',
-        active && 'font-semibold text-brass-hot',
+        'focus-brass flex items-center gap-2.5 rounded-full py-1 pr-2 text-left transition hover:text-bone',
+        active ? 'text-bone' : 'text-[#b8afa3]',
       )}
     >
+      <span
+        aria-hidden
+        className={cn('size-3 shrink-0 rounded-full border', active ? 'border-brass bg-brass' : 'border-ash-dim')}
+      />
       {label}
-      {active && <span aria-hidden>✓</span>}
     </button>
   );
 }

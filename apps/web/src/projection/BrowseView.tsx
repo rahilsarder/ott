@@ -2,23 +2,21 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import type { BrowseResponse, BrowseSort, TitleType } from '@ott/shared';
 import { api } from '@/lib/api';
-import { useSession } from '@/lib/session';
-import { AnchorCard, PosterCard } from './cards';
-import { FacetRail, type FacetKey } from './FacetRail';
+import { rowBuckets, type FacetKey } from '@/lib/browse';
+import { PosterCard } from './cards';
+import { FilterSheet, SORTS } from './FilterSheet';
+import { FocusRail } from './FocusRail';
 import { TabBar, TopNav } from './shell';
-import { Button, Chip } from './ui';
+import { Button, Chip, SectionHead } from './ui';
 
-/** Every twelfth tile goes wide — enough rhythm to break a wall of posters. */
-const WIDE_EVERY = 12;
+/** Enough to fill a desktop row; the rest are in the sheet. */
+const ROW_LANGUAGES = 7;
+const RAIL_TITLES = 7;
 
-const SORTS: { value: BrowseSort; label: string }[] = [
-  { value: 'recent', label: 'Recently added' },
-  { value: 'title', label: 'A–Z' },
-  { value: 'year', label: 'Newest first' },
-];
+const GRID = 'grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8';
 
 /**
  * The faceted grid behind `/movies`, `/series`, and the type-agnostic
@@ -41,7 +39,6 @@ export function BrowseView({
 }) {
   const router = useRouter();
   const params = useSearchParams();
-  const { profile, user } = useSession();
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const selected = useMemo<Record<FacetKey, string[]>>(
@@ -96,6 +93,7 @@ export function BrowseView({
     queryFn: ({ pageParam }) =>
       api<BrowseResponse>(`/catalog/browse?${queryString}${pageParam ? `&cursor=${pageParam}` : ''}`),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
   });
 
   const items = data?.pages.flatMap((page) => page.items) ?? [];
@@ -109,71 +107,89 @@ export function BrowseView({
 
   const clearAll = () => setParams({ ...(lockedType ? {} : { type: null }), genre: null, language: null });
 
+  const count = (n: number) => n.toLocaleString('en');
+  // The rail is a "what is new" greeting; once someone is narrowing down, it is in the way.
+  const showRail = activeCount === 0 && sort === 'recent';
+  const railTitles = showRail ? items.slice(0, RAIL_TITLES) : [];
+  const gridTitles = items.slice(railTitles.length);
+  const genres = selected.genre.length;
+
   return (
     <div className="min-h-dvh bg-night pb-24 font-projection text-bone md:pb-16">
       <TopNav />
 
-      <div className="grid md:grid-cols-[212px_minmax(0,1fr)]">
-        {/* Desktop: a persistent rail. Phone: the same facets in a sheet. */}
-        <aside className="hidden border-r border-hairline p-5 md:block">
-          {facets && <FacetRail facets={facets} selected={selected} onToggle={toggle} hideType={Boolean(lockedType)} />}
-        </aside>
+      <main className="flex flex-col gap-4 pt-4">
+        <header className="flex flex-wrap items-center gap-2 px-4 md:px-12">
+          <h1 className="mr-auto text-[2rem] leading-tight font-medium tracking-[-0.025em] capitalize">
+            {title} <span className="text-sm tracking-normal text-ash tabular-nums">{data ? count(total) : ''}</span>
+          </h1>
+          <Chip on={genres > 0} onClick={() => setSheetOpen(true)} disabled={!facets}>
+            {genres > 0 ? `Genre · ${genres}` : 'Genre'} ▾
+          </Chip>
+          <select
+            aria-label="Sort"
+            value={sort}
+            onChange={(e) => setParams({ sort: e.target.value === 'recent' ? null : e.target.value })}
+            className="focus-brass cursor-pointer rounded-full bg-bone/10 px-3.5 py-1.5 text-[0.8125rem] text-bone outline-none"
+          >
+            {SORTS.map((option) => (
+              <option key={option.value} value={option.value} className="bg-night-2">
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </header>
 
-        <main className="flex flex-col gap-4 p-4 md:p-6">
-          <header className="flex flex-wrap items-center gap-3">
-            <h1 className="text-sm">
-              <b className="tabular-nums">{total}</b> <span className="text-ash">{title}</span>
-            </h1>
-
-            <Button
-              variant="ghost"
-              className="md:hidden"
-              onClick={() => setSheetOpen(true)}
-            >
-              Filters{activeCount > 0 && ` · ${activeCount}`}
-            </Button>
-
-            <label className="ml-auto flex items-center gap-2">
-              <span className="label-mono text-ash-dim">Sort</span>
-              <select
-                value={sort}
-                onChange={(e) => setParams({ sort: e.target.value === 'recent' ? null : e.target.value })}
-                className="chamfer-sm focus-brass border border-hairline bg-night-2 px-2.5 py-1.5 text-xs text-bone outline-none"
+        {facets && (
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 py-1 md:px-12">
+            <Chip on={selected.language.length === 0} onClick={() => setParams({ language: null })}>
+              All
+            </Chip>
+            {rowBuckets(facets.language, selected.language, ROW_LANGUAGES).map((bucket) => (
+              <Chip
+                key={bucket.value}
+                on={selected.language.includes(bucket.value)}
+                onClick={() => toggle('language', bucket.value)}
               >
-                {SORTS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </header>
+                <bdi>{bucket.label}</bdi>
+                <span className="ml-1.5 text-[0.6875rem] tabular-nums opacity-60">{count(bucket.count)}</span>
+              </Chip>
+            ))}
+            <Chip onClick={() => setSheetOpen(true)}>More languages</Chip>
+          </div>
+        )}
 
-          {activeCount > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {activeKeys.flatMap((key) =>
-                selected[key].map((value) => (
-                  <Chip key={`${key}-${value}`} on onClick={() => toggle(key, value)}>
-                    {labelFor(key, value)} ✕
-                  </Chip>
-                )),
-              )}
-              <Chip onClick={clearAll}>Clear all</Chip>
-            </div>
-          )}
+        {/* Languages already show as lit chips above; these are the rest. */}
+        {activeCount > 0 && (
+          <div className="flex flex-wrap gap-1.5 px-4 md:px-12">
+            {activeKeys.filter((key) => key !== 'language').flatMap((key) =>
+              selected[key].map((value) => (
+                <Chip key={`${key}-${value}`} on onClick={() => toggle(key, value)}>
+                  {labelFor(key, value)} ✕
+                </Chip>
+              )),
+            )}
+            <Chip onClick={clearAll}>Clear all</Chip>
+          </div>
+        )}
 
+        {railTitles.length > 0 && (
+          <FocusRail key={railTitles[0].id} rail={{ title: 'Just added', titles: railTitles }} />
+        )}
+
+        <section className="flex flex-col gap-3 px-4 md:px-12">
           {isLoading ? (
-            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+            <div className={GRID}>
               {Array.from({ length: 16 }).map((_, i) => (
                 <div key={i} className="chamfer-md aspect-[2/3] animate-pulse bg-night-2" />
               ))}
             </div>
           ) : items.length === 0 ? (
-            <div className="grid place-items-center border border-dashed border-hairline py-24 text-center">
+            <div className="grid place-items-center rounded-2xl bg-night-2 py-24 text-center">
               <div className="flex flex-col items-center gap-3">
                 <p className="text-sm text-ash">Nothing matches those filters.</p>
                 {activeCount > 0 && (
-                  <Button variant="ghost" onClick={clearAll}>
+                  <Button variant="quiet" onClick={clearAll}>
                     Clear filters
                   </Button>
                 )}
@@ -181,43 +197,38 @@ export function BrowseView({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
-                {items.map((item, index) =>
-                  (index + 1) % WIDE_EVERY === 0 ? (
-                    <AnchorCard key={item.id} title={item} className="col-span-2 w-full" />
-                  ) : (
-                    <PosterCard key={item.id} title={item} className="w-full" />
-                  ),
-                )}
+              {showRail && gridTitles.length > 0 && <SectionHead title={`All ${title}`} />}
+              <div className={GRID}>
+                {gridTitles.map((item) => (
+                  <PosterCard key={item.id} title={item} className="w-full" />
+                ))}
               </div>
 
               {hasNextPage && (
-                <div className="flex justify-center pt-2">
-                  <Button variant="ghost" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>
-                    {isFetchingNextPage ? 'Loading…' : `Load more (${total - items.length} left)`}
+                <div className="flex justify-center pt-3">
+                  <Button variant="quiet" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>
+                    {isFetchingNextPage ? 'Loading…' : `Load more (${count(total - items.length)} left)`}
                   </Button>
                 </div>
               )}
             </>
           )}
-        </main>
-      </div>
+        </section>
+      </main>
 
       {sheetOpen && facets && (
-        <>
-          <button
-            aria-label="Close filters"
-            onClick={() => setSheetOpen(false)}
-            className="fixed inset-0 z-50 bg-night/70 md:hidden"
-          />
-          <div className="chamfer-lg fixed inset-x-0 bottom-0 z-50 flex max-h-[75dvh] flex-col gap-4 border-t border-brass bg-night-2 p-4 md:hidden">
-            <span aria-hidden className="mx-auto h-[3px] w-9 bg-ash-dim" />
-            <div className="no-scrollbar flex-1 overflow-y-auto">
-              <FacetRail facets={facets} selected={selected} onToggle={toggle} hideType={Boolean(lockedType)} />
-            </div>
-            <Button onClick={() => setSheetOpen(false)}>Show {total} {title}</Button>
-          </div>
-        </>
+        <FilterSheet
+          facets={facets}
+          selected={selected}
+          sort={sort}
+          total={total}
+          noun={title}
+          hideType={Boolean(lockedType)}
+          onToggle={toggle}
+          onSort={(next) => setParams({ sort: next === 'recent' ? null : next })}
+          onClear={clearAll}
+          onClose={() => setSheetOpen(false)}
+        />
       )}
 
       <TabBar />

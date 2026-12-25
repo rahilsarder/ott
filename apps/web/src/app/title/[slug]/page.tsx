@@ -16,6 +16,7 @@ import { MuteIcon, VolumeIcon } from '@/components/icons';
 import { PersonCard, PosterCard } from '@/projection/cards';
 import { EpisodeRow, SeasonPicker } from '@/projection/episodes';
 import { TabBar, TopNav } from '@/projection/shell';
+import { TrailerModal } from '@/projection/TrailerModal';
 import { Button, SectionHead } from '@/projection/ui';
 
 /** Dwell before the hero trailer autoplays — long enough that a viewer just
@@ -73,9 +74,7 @@ function TitleView({ slug }: { slug: string }) {
     return (
       <div className="min-h-dvh bg-night font-projection text-bone">
         <TopNav />
-        <div className="px-4 pt-6 md:px-12">
-          <div className="chamfer-lg aspect-[3/4] animate-pulse bg-night-2 sm:aspect-[16/9] md:aspect-[21/9]" />
-        </div>
+        <div className="-mt-16 h-[clamp(520px,78svh,1200px)] animate-pulse bg-night-2" />
       </div>
     );
   }
@@ -149,10 +148,11 @@ function TitleView({ slug }: { slug: string }) {
 
 function Hero({ title, playHref }: { title: TitleDetail; playHref: string | null }) {
   const { inList, toggle, pending } = useWatchlist(title.id);
-  const frameRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLElement>(null);
   const playerHostRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YoutubePlayer | null>(null);
   const [dwellPassed, setDwellPassed] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
   const [inView, setInView] = useState(false);
   const [trailerPlaying, setTrailerPlaying] = useState(false);
   // Starts muted on every (re)mount — required for autoplay to reliably work at
@@ -178,7 +178,7 @@ function Hero({ title, playHref }: { title: TitleDetail; playHref: string | null
 
   // Re-entering view after the dwell has already passed resumes immediately —
   // the delay is a first-load courtesy, not something to repeat every scroll.
-  const showTrailer = Boolean(title.trailerYoutubeId) && dwellPassed && inView;
+  const showTrailer = Boolean(title.trailerYoutubeId) && dwellPassed && inView && !modalOpen;
   const trailerYoutubeId = title.trailerYoutubeId;
 
   // Plain iframe embeds have no way to react to the video ending, so a loop
@@ -229,22 +229,10 @@ function Hero({ title, playHref }: { title: TitleDetail; playHref: string | null
             playerRef.current = event.target;
             // The API replaces our container with its own iframe rather than
             // filling it, so the crop/no-interaction treatment has to be
-            // applied to that generated element directly.
-            //
-            // A flat oversize (e.g. 130%/130% at every breakpoint) only covers
-            // the frame when the frame's own aspect ratio is already close to
-            // the video's 16:9 — true at sm (16:9) and roughly true at md
-            // (21:9), but badly wrong at the mobile default (3:4, portrait):
-            // a 16:9 video filling 130% of a 3:4 box's width is still far
-            // shorter than the box is tall, so YouTube's own iframe-internal
-            // placement of the video within that leftover space (observed:
-            // bottom-anchored, not centered) shows up as a large empty gap
-            // rather than a vertically-centered trailer. Each breakpoint's
-            // width/height is sized to just cover that breakpoint's real
-            // aspect ratio (the same math as `object-fit: cover`), with a
-            // couple of percent of slack against rounding.
+            // applied to that generated element directly. The width and height
+            // are object-fit: cover for a 16:9 video, in container units.
             event.target.getIframe().className =
-              'pointer-events-none absolute top-1/2 left-1/2 h-full w-[239%] -translate-x-1/2 -translate-y-1/2 sm:w-full md:h-[133%]';
+              'pointer-events-none absolute top-1/2 left-1/2 h-[max(56.25cqw,100cqh)] w-[max(100cqw,177.78cqh)] max-w-none -translate-x-1/2 -translate-y-1/2';
           },
           onStateChange: (event) => {
             if (event.data === YT.PlayerState.PLAYING) {
@@ -293,19 +281,21 @@ function Hero({ title, playHref }: { title: TitleDetail; playHref: string | null
 
   const facts = [
     formatRating(title.rating),
-    title.year ? String(title.year) : '',
     title.type === 'SERIES'
-      ? `${title.seasons.length} season${title.seasons.length === 1 ? '' : 's'} · ${title.seasons.reduce((n, s) => n + s.episodes.length, 0)} episodes`
+      ? `${title.seasons.length} season${title.seasons.length === 1 ? '' : 's'}`
       : formatDuration(title.durationSec),
-    title.genres.map((g) => g.name).join(' · '),
+    ...title.genres.map((g) => g.name),
   ].filter(Boolean);
 
   return (
-    <section className="relative px-4 pt-6 md:px-12 md:pt-8">
-      <div
-        ref={frameRef}
-        className="chamfer-lg grain-over relative aspect-[3/4] overflow-hidden bg-night-3 shadow-[0_0_90px_rgb(200_150_62/0.10)] sm:aspect-[16/9] md:aspect-[21/9]"
-      >
+    /*
+     * Full-bleed, under the floating navigation. A size container, so the
+     * trailer can be cropped to cover it whatever its shape.
+     */
+    <section
+      ref={frameRef}
+      className="relative -mt-16 flex h-[clamp(520px,78svh,1200px)] items-end overflow-hidden bg-night-3 [container-type:size]"
+    >
         {trailerYoutubeId && (
           // Always rendered whenever there's a trailer at all — never
           // conditioned on showTrailer. The effect above is what actually
@@ -335,71 +325,73 @@ function Hero({ title, playHref }: { title: TitleDetail; playHref: string | null
             priority
             sizes="100vw"
             className={cn(
-              'hidden object-cover sm:block',
+              'hidden object-cover object-[50%_25%] sm:block',
               trailerPlaying && 'opacity-0 transition-opacity duration-700',
             )}
           />
         )}
-        <span
-          className="absolute inset-0"
-          style={{ background: 'radial-gradient(70% 90% at 58% 45%, transparent 28%, rgb(10 9 8 / 0.88) 100%)' }}
-        />
+        <span aria-hidden className="absolute inset-0 bg-linear-to-t from-night via-night/55 via-30% to-transparent" />
+        <span aria-hidden className="absolute inset-0 hidden bg-linear-to-r from-night/90 via-night/45 to-night/20 sm:block" />
+        <span aria-hidden className="absolute inset-x-0 top-0 h-28 bg-linear-to-b from-night/70 to-transparent" />
         {trailerPlaying && (
           <button
             onClick={toggleTrailerMute}
             aria-label={trailerMuted ? 'Unmute trailer' : 'Mute trailer'}
             title={trailerMuted ? 'Unmute trailer' : 'Mute trailer'}
-            className="focus-brass chamfer-sm absolute top-4 right-4 z-2 bg-night/50 p-2.5 text-bone/90 backdrop-blur transition hover:bg-night/80 hover:text-brass-hot md:top-6 md:right-6"
+            className="focus-brass glass absolute top-20 right-4 z-2 rounded-full p-2.5 text-bone/90 transition hover:text-brass-hot md:right-12"
           >
             {trailerMuted ? <MuteIcon className="h-5 w-5" /> : <VolumeIcon className="h-5 w-5" />}
           </button>
         )}
-        <span className="absolute inset-x-0 bottom-0 h-2/3 bg-linear-to-t from-night via-night/80 to-transparent md:hidden" />
-      </div>
 
-      {/*
-        A constant lift, not one that grows with the breakpoint.
-        The row below the heading sits at (frameBottom − lift + headingHeight +
-        gap), so as long as the lift stays under the heading's own height it can
-        never reach the frame — at any width. Scaling the lift instead means
-        re-checking every viewport, which is how the metadata ended up behind
-        the artwork twice.
-      */}
-      <div className="absolute inset-x-4 bottom-4 z-2 flex max-w-2xl flex-col gap-3 md:static md:-mt-10 md:ml-6">
-        <h1 className="text-[clamp(2rem,5.5vw,3.75rem)] leading-[0.92] font-semibold tracking-[-0.045em] text-balance drop-shadow-[0_6px_40px_rgb(10_9_8/0.9)]">
-          {title.name}
-        </h1>
+      <div className="relative z-1 flex w-full items-end justify-between gap-10 px-4 pb-8 md:px-12">
+        <div className="flex max-w-2xl min-w-0 flex-col items-start gap-3">
+          <span className="text-xs text-brass-hot">
+            {[title.type === 'SERIES' ? 'Series' : 'Movie', title.year].filter(Boolean).join(' · ')}
+          </span>
+          <h1 className="text-[clamp(2.25rem,4.8vw,5.25rem)] leading-[1.02] font-medium tracking-[-0.025em] text-balance">
+            {title.name}
+          </h1>
 
-        <div className="flex flex-wrap items-center gap-2.5 text-xs text-ash md:text-sm">
-          {facts.map((fact, index) => (
-            <span key={fact} className="flex items-center gap-2.5">
-              {index > 0 && <span aria-hidden className="size-[3px] rounded-full bg-ash-dim" />}
-              {index === 0 && title.rating ? (
-                <span className="label-mono border border-ash-dim px-1.5 py-0.5 text-bone">{fact}</span>
-              ) : (
-                <span>{fact}</span>
-              )}
-            </span>
-          ))}
+          <ul className="flex flex-wrap gap-2">
+            {facts.map((fact) => (
+              <li key={fact} className="rounded-full bg-night-3/80 px-3 py-1 text-xs text-bone">
+                {fact}
+              </li>
+            ))}
+          </ul>
+
+          <p className="line-clamp-3 max-w-[56ch] text-sm text-[#b8afa3] md:text-[0.9375rem]">
+            {title.synopsis || 'No synopsis available.'}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            {playHref ? (
+              <Link href={playHref} className="contents">
+                <Button>{title.resume?.label ?? 'Play'}</Button>
+              </Link>
+            ) : (
+              /* No stream anywhere in this title — say so rather than offering a
+                 button that leads nowhere. */
+              <span className="rounded-full border border-hairline px-4 py-2.5 text-xs text-ash">Not available yet</span>
+            )}
+            {trailerYoutubeId && (
+              <Button variant="quiet" onClick={() => setModalOpen(true)}>
+                Trailer
+              </Button>
+            )}
+            <Button variant="quiet" onClick={() => void toggle()} disabled={pending} aria-pressed={inList}>
+              {inList ? '✓ In my list' : '＋ My list'}
+            </Button>
+          </div>
         </div>
 
-        <p className="line-clamp-3 max-w-[52ch] text-sm text-ash">{title.synopsis || 'No synopsis available.'}</p>
-
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          {playHref ? (
-            <Link href={playHref} className="contents">
-              <Button>▶ {title.resume?.label ?? 'Play'}</Button>
-            </Link>
-          ) : (
-            /* No stream anywhere in this title — say so rather than offering a
-               button that leads nowhere. */
-            <span className="label-mono border border-hairline px-3 py-2.5 text-ash-dim">Not available yet</span>
-          )}
-          <Button variant="quiet" onClick={() => void toggle()} disabled={pending} aria-pressed={inList}>
-            {inList ? '✓ Saved' : '＋ Save'}
-          </Button>
-        </div>
+        <MoreLikeThis title={title} compact />
       </div>
+
+      {modalOpen && trailerYoutubeId && (
+        <TrailerModal youtubeId={trailerYoutubeId} onClose={() => setModalOpen(false)} />
+      )}
     </section>
   );
 }
@@ -435,7 +427,7 @@ function Facts({ title }: { title: TitleDetail }) {
 /* ── Related ─────────────────────────────────────────────────────────────── */
 
 /** Drawn from the first genre — no dedicated endpoint needed for a simple shelf. */
-function MoreLikeThis({ title }: { title: TitleDetail }) {
+function MoreLikeThis({ title, compact }: { title: TitleDetail; compact?: boolean }) {
   const genre = title.genres[0];
 
   const { data } = useQuery({
@@ -447,8 +439,21 @@ function MoreLikeThis({ title }: { title: TitleDetail }) {
   const related = useMemo(() => (data?.items ?? []).filter((t) => t.id !== title.id).slice(0, 8), [data, title.id]);
   if (related.length === 0) return null;
 
+  if (compact) {
+    return (
+      <aside className="hidden w-[clamp(330px,30vw,760px)] shrink-0 flex-col gap-3 xl:flex">
+        <h2 className="text-xs text-[#b8afa3]">More like this</h2>
+        <div className="grid grid-cols-3 gap-3">
+          {related.slice(0, 3).map((item) => (
+            <PosterCard key={item.id} title={item} className="w-full" />
+          ))}
+        </div>
+      </aside>
+    );
+  }
+
   return (
-    <section className="flex flex-col gap-4">
+    <section className="flex flex-col gap-4 xl:hidden">
       <SectionHead title="More like this" meta={genre?.name} href={genre ? `/browse/${genre.slug}` : undefined} />
       <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
         {related.map((item) => (
@@ -484,7 +489,7 @@ function StickyResume({ title, playHref }: { title: TitleDetail; playHref: strin
     >
       <b className="truncate text-xs font-semibold">{title.name}</b>
       <Link href={playHref} className="contents">
-        <Button className="ml-auto shrink-0 px-3 py-1.5 text-[0.6875rem]">▶ {title.resume?.label ?? 'Play'}</Button>
+        <Button className="ml-auto shrink-0 px-3 py-1.5 text-[0.6875rem]">{title.resume?.label ?? 'Play'}</Button>
       </Link>
     </div>
   );

@@ -52,7 +52,7 @@ function WatchView({ kind, id }: { kind: string; id: string }) {
           <h1 className="text-xl font-semibold">{error}</h1>
           <button
             onClick={() => router.back()}
-            className="chamfer-sm focus-brass bg-brass px-6 py-2 font-semibold text-[#17110a] transition hover:bg-brass-hot"
+            className="focus-brass rounded-full bg-bone px-6 py-2 font-semibold text-night transition hover:bg-white"
           >
             Go back
           </button>

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { CreditSummary, TitleCard as TitleCardModel } from '@ott/shared';
 import { cn, formatClock, formatRating } from '@/lib/format';
-import { RAIL_ART_TALL_SIZES, RAIL_ART_WIDE_SIZES } from '@/lib/rail-sizes';
+import { POSTER_SIZES } from '@/lib/rail-sizes';
 import { Plate } from './Plate';
 import { LiveDot, LocalTime, Tag } from './ui';
 
@@ -18,7 +18,8 @@ import { LiveDot, LocalTime, Tag } from './ui';
  */
 const CARD_BASE =
   'chamfer-md focus-brass group relative block overflow-hidden text-inherit no-underline ' +
-  'transition-transform duration-[260ms] ease-lamp hover:-translate-y-[3px] focus-visible:-translate-y-[3px]';
+  'transition-transform duration-[350ms] ease-lamp hover:scale-[1.045] focus-visible:scale-[1.045] ' +
+  'motion-reduce:transform-none motion-reduce:transition-none';
 
 /** The warm pool of light. Sits above artwork, below text. */
 function Lamp() {
@@ -40,7 +41,7 @@ function Meta({ title, sub, large }: { title: string; sub?: string | null; large
       <strong className={cn('font-semibold tracking-[-0.01em]', large ? 'text-xl' : 'text-[0.9375rem]')}>
         {title}
       </strong>
-      {sub && <span className="label-mono text-ash">{sub}</span>}
+      {sub && <span className="text-[0.6875rem] text-ash">{sub}</span>}
     </span>
   );
 }
@@ -74,109 +75,34 @@ function AwaitingStream() {
 const subtitleFor = (t: TitleCardModel) =>
   [t.year, t.type === 'SERIES' ? 'Series' : 'Film', formatRating(t.rating)].filter(Boolean).join(' · ');
 
-/* ── 1 · Anchor ──────────────────────────────────────────────────────────── */
+/* ── 1b · Rail card ──────────────────────────────────────────────────────── */
 
-/** Leads a shelf. Landscape, because the slot is selling one thing. */
-export function AnchorCard({
-  title,
-  href,
-  tick,
-  awaiting,
-  className,
-}: {
-  title: TitleCardModel;
-  href?: string;
-  tick?: string;
-  awaiting?: boolean;
-  className?: string;
-}) {
-  return (
-    <Link href={href ?? `/title/${title.slug}`} className={cn(CARD_BASE, 'w-[300px] shrink-0 md:w-[360px]', className)}>
-      <Plate
-        src={title.backdropUrl ?? title.posterUrl}
-        alt={title.name}
-        ratio="aspect-[16/10]"
-        sizes="360px"
-        fallback={title.name.charAt(0)}
-        className={cn(awaiting && 'grayscale brightness-[0.42]')}
-      />
-      <Lamp />
-      {tick && <Tick>{tick}</Tick>}
-      {awaiting ? <AwaitingStream /> : <Meta large title={title.name} sub={subtitleFor(title)} />}
-    </Link>
-  );
-}
-
-/* ── 1b · Shelf card ─────────────────────────────────────────────────────── */
-
-/**
- * The card a home shelf is built from.
- *
- * One component rather than separate anchor and poster cards, because which one
- * a slot is changes on hover. It carries both artworks and crossfades between
- * them as the width animates — driven entirely by CSS in theme.css, so the
- * width and the artwork can never disagree.
- */
-export function ShelfCard({
+/** A plain poster on a Home shelf. Scales a little under the pointer. */
+export function RailCard({
   title,
   href,
   tick,
   percent,
-  isAnchor,
-  className,
 }: {
   title: TitleCardModel;
   href?: string;
-  /** "S1 E4 · 22 min left", "NEW", a quality badge. */
+  /** "S1 E4 · 22 min left". */
   tick?: string;
   percent?: number;
-  /** Rests expanded, and yields as soon as the pointer enters the shelf. */
-  isAnchor?: boolean;
-  className?: string;
 }) {
   const poster = title.posterUrl ?? title.backdropUrl;
-  const backdrop = title.backdropUrl ?? title.posterUrl;
 
   return (
     <Link
       href={href ?? `/title/${title.slug}`}
-      className={cn(
-        'shelf-card chamfer-md focus-brass group relative block shrink-0 overflow-hidden bg-night-3 no-underline',
-        isAnchor && 'is-anchor',
-        className,
-      )}
+      className="chamfer-md focus-brass group relative block aspect-[2/3] w-[var(--poster-w)] shrink-0 overflow-hidden bg-night-3 no-underline transition-transform duration-[350ms] ease-lamp hover:scale-[1.045] focus-visible:scale-[1.045] motion-reduce:transform-none motion-reduce:transition-none"
     >
-      {poster && (
-        <Image
-          src={poster}
-          alt=""
-          fill
-          sizes={RAIL_ART_TALL_SIZES}
-          className="art-tall absolute inset-0 object-cover"
-        />
-      )}
-      {backdrop && (
-        <Image
-          src={backdrop}
-          alt=""
-          fill
-          sizes={RAIL_ART_WIDE_SIZES}
-          className="art-wide absolute inset-0 object-cover"
-        />
-      )}
-
-      <span aria-hidden className="grain-over absolute inset-0" />
-      <span className="absolute inset-0 bg-linear-to-t from-night/95 via-night/20 to-transparent" />
-      <Lamp />
-
+      {poster && <Image src={poster} alt="" fill sizes={POSTER_SIZES} className="object-cover" />}
+      <span aria-hidden className="absolute inset-0 bg-linear-to-t from-night/95 via-night/10 to-transparent" />
       {tick && <Tick>{tick}</Tick>}
-
-      <span className="absolute inset-x-0 bottom-0 z-3 flex flex-col gap-0.5 px-3 py-2.5">
-        <strong className="truncate text-[0.8125rem] font-semibold tracking-[-0.01em]">{title.name}</strong>
-        {/* Only worth the room once the card is wide. */}
-        <span className="on-wide label-mono truncate text-ash">{subtitleFor(title)}</span>
+      <span className="absolute inset-x-0 bottom-0 z-3 px-3 py-2.5">
+        <strong className="line-clamp-2 text-[0.8125rem] font-medium tracking-[-0.01em]">{title.name}</strong>
       </span>
-
       {percent !== undefined && <Progress percent={percent} />}
     </Link>
   );
@@ -367,7 +293,7 @@ export function LiveCard({
           fallback={name.charAt(0)}
           className="h-full"
         />
-        <span className="label-mono absolute top-2.5 left-2.5 z-3 flex items-center gap-1.5 bg-night/75 px-1.5 py-0.5 text-[0.5rem] text-brass-hot">
+        <span className="absolute top-2.5 left-2.5 z-3 flex items-center gap-1.5 rounded-full bg-night/75 px-2.5 py-0.5 text-[0.6875rem] text-brass-hot">
           <LiveDot />
           On air
         </span>

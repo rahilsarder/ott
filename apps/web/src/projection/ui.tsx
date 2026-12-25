@@ -32,8 +32,8 @@ export function LocalTime({ iso, className }: { iso: string; className?: string 
 /* ── Button ──────────────────────────────────────────────────────────────── */
 
 const BUTTON_VARIANTS = {
-  /* Brass fill. One per view — the thing you actually came to do. */
-  primary: 'bg-brass text-[#17110a] hover:bg-brass-hot',
+  /* Bone fill. One per view — the thing you actually came to do. */
+  primary: 'bg-bone text-night hover:bg-white',
   /* Everything secondary. Lifts off the ground without competing for the eye. */
   quiet: 'bg-bone/10 text-bone hover:bg-bone/20',
   /* Outlined, for tertiary and destructive-adjacent actions. */
@@ -49,7 +49,7 @@ export function Button({
     <button
       {...props}
       className={cn(
-        'chamfer-sm focus-brass inline-flex items-center justify-center gap-2 px-5 py-2.5',
+        'focus-brass inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 active:scale-[0.96]',
         'text-[0.8125rem] font-semibold tracking-[0.01em] transition',
         'disabled:cursor-not-allowed disabled:opacity-50',
         BUTTON_VARIANTS[variant],
@@ -70,12 +70,11 @@ export function Chip({
   return (
     <button
       {...props}
+      type="button"
       aria-pressed={on}
       className={cn(
-        'chamfer-sm focus-brass label-mono px-3 py-1.5 transition',
-        on
-          ? 'bg-brass text-[#17110a]'
-          : 'border border-hairline text-ash hover:border-brass hover:text-brass-hot',
+        'focus-brass shrink-0 rounded-full px-3.5 py-1.5 text-[0.8125rem] whitespace-nowrap transition disabled:opacity-50',
+        on ? 'bg-bone text-night' : 'bg-bone/10 text-bone hover:bg-bone/20',
         className,
       )}
     />
@@ -108,7 +107,7 @@ export function Tag({
 /* ── Field ───────────────────────────────────────────────────────────────── */
 
 export const inputClass =
-  'chamfer-sm focus-brass w-full border border-hairline bg-night-2 px-3 py-2.5 text-sm text-bone outline-none placeholder:text-ash-dim';
+  'focus-brass w-full rounded-full border border-hairline bg-night-2 px-4 py-2.5 text-sm text-bone outline-none placeholder:text-ash-dim';
 
 /**
  * A labelled control. `demo` is the in-place worked example the admin design
@@ -160,7 +159,7 @@ export function SectionHead({
   return (
     <div className={cn('flex items-baseline gap-3', className)}>
       <h2 className="text-lg font-semibold tracking-[-0.015em]">{title}</h2>
-      {meta && <span className="label-mono text-ash-dim">{meta}</span>}
+      {meta && <span className="text-xs text-ash">{meta}</span>}
       {href && (
         <a href={href} className="focus-brass label-mono ml-auto text-brass hover:text-brass-hot">
           All →

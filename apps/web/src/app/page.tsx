@@ -2,12 +2,14 @@
 
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Channel, HomeResponse, Rail } from '@ott/shared';
+import type { Channel, ContinueItem, HomeResponse, Rail, TitleCard } from '@ott/shared';
 import { api } from '@/lib/api';
+import { resumeLabel } from '@/lib/resume-label';
 import { useSession } from '@/lib/session';
 import { useLocalContinueWatching } from '@/lib/use-local-continue-watching';
 import { useWatchlist } from '@/lib/use-watchlist';
 import { FeatureFrame, FeatureFrameSkeleton } from '@/projection/FeatureFrame';
+import { FocusRail } from '@/projection/FocusRail';
 import { RailRow, RailRowSkeleton } from '@/projection/RailRow';
 import { OnAirStrip, TabBar, TopNav } from '@/projection/shell';
 
@@ -58,6 +60,17 @@ function Home() {
     staleTime: 60_000,
   });
 
+  // Something half-watched beats a recommendation for the top of the page.
+  const resume = rails.find((rail) => rail.kind === 'continue')?.continueItems?.[0];
+  // It is in the hero, so its shelf lists only the others.
+  const shelves = rails.map((rail) =>
+    resume && rail.kind === 'continue' ? { ...rail, continueItems: rail.continueItems?.slice(1) } : rail,
+  );
+  // The first shelf of titles is the focus rail and leads the page, so it is on
+  // the first screen; everything else follows in the server's order, as posters.
+  const focus = shelves.find((rail) => rail.kind !== 'continue' && rail.titles?.length);
+  const featured = resume?.title ?? data?.billboard;
+
   return (
     <div className="min-h-dvh bg-night pb-24 font-projection text-bone md:pb-16">
       <TopNav />
@@ -77,10 +90,13 @@ function Home() {
         </main>
       ) : (
         <main>
-          {channels && channels.length > 0 && <OnAirStrip channels={channels} />}
-
-          {data.billboard ? (
-            <Billboard title={data.billboard} onSaved={() => client.invalidateQueries({ queryKey: ['home'] })} />
+          {featured ? (
+            <Hero
+              key={featured.id}
+              title={featured}
+              resume={resume}
+              onSaved={() => client.invalidateQueries({ queryKey: ['home'] })}
+            />
           ) : (
             <section className="grid min-h-[40vh] place-items-center px-6 pt-28 text-center">
               <div className="flex flex-col gap-2">
@@ -92,10 +108,14 @@ function Home() {
             </section>
           )}
 
-          {/* Alternating anchors: every other shelf leads from the right. */}
-          {rails.map((rail, index) => (
-            <RailRow key={rail.id} rail={rail} flip={index % 2 === 1} />
-          ))}
+          {channels && channels.length > 0 && <OnAirStrip channels={channels} />}
+
+          {focus && <FocusRail rail={focus} />}
+          {shelves
+            .filter((rail) => rail !== focus)
+            .map((rail) => (
+              <RailRow key={rail.id} rail={rail} />
+            ))}
         </main>
       )}
 
@@ -104,25 +124,23 @@ function Home() {
   );
 }
 
-/** Wraps the feature so the save button can own the watchlist mutation. */
-function Billboard({ title, onSaved }: { title: HomeResponse['billboard']; onSaved: () => void }) {
-  const { inList, toggle, pending } = useWatchlist(title!.id);
-
-  const resume = title!.type === 'SERIES' ? `/title/${title!.slug}` : `/watch/movie/${title!.id}`;
+/** Wraps the hero so the list button can own the watchlist mutation. */
+function Hero({ title, resume, onSaved }: { title: TitleCard; resume?: ContinueItem; onSaved: () => void }) {
+  const { inList, toggle, pending } = useWatchlist(title.id);
+  const playHref = resume
+    ? `/watch/${resume.kind}/${resume.id}`
+    : title.type === 'SERIES'
+      ? `/title/${title.slug}`
+      : `/watch/movie/${title.id}`;
 
   return (
     <FeatureFrame
-      title={title!}
-      resumeHref={resume}
-      resumeLabel={title!.type === 'SERIES' ? 'Play' : 'Play'}
+      title={title}
+      eyebrow={resume ? `Continue watching · ${resumeLabel(resume)}` : undefined}
+      playHref={playHref}
+      playLabel={resume ? 'Resume' : 'Play'}
       saved={inList}
-      onSave={
-        pending
-          ? undefined
-          : () => {
-              void toggle().then(onSaved);
-            }
-      }
+      onSave={pending ? undefined : () => void toggle().then(onSaved)}
     />
   );
 }

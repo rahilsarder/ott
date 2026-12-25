@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { TitleDetail } from '@ott/shared';
 import { PlayIcon } from '@/components/icons';
 
 const COUNTDOWN_SEC = 10;
@@ -17,10 +19,21 @@ interface Props {
    * episode actually ends.
    */
   autoAdvance: boolean;
+  episodeId: string;
+  /** Used when the episode's own still is not to hand. */
+  fallbackImage: string | null;
 }
 
-export function NextEpisodeCard({ onPlay, onDismiss, autoAdvance }: Props) {
+export function NextEpisodeCard({ onPlay, onDismiss, autoAdvance, episodeId, fallbackImage }: Props) {
   const [remaining, setRemaining] = useState(COUNTDOWN_SEC);
+  // The playback session says nothing about the next episode. Someone who came
+  // through the title page already has it cached; asking the server would mean
+  // minting a playback session, which counts as a play.
+  const episode = useQueryClient()
+    .getQueriesData<TitleDetail>({ queryKey: ['title'] })
+    .flatMap(([, title]) => title?.seasons?.flatMap((season) => season.episodes) ?? [])
+    .find((item) => item.id === episodeId);
+  const still = episode?.stillUrl ?? fallbackImage;
 
   useEffect(() => {
     if (!autoAdvance) return;
@@ -35,31 +48,34 @@ export function NextEpisodeCard({ onPlay, onDismiss, autoAdvance }: Props) {
   const progress = autoAdvance ? ((COUNTDOWN_SEC - remaining) / COUNTDOWN_SEC) * 100 : 0;
 
   return (
-    <div className="chamfer-md animate-rise absolute right-6 bottom-28 z-30 w-80 overflow-hidden border border-hairline bg-night-2/95 backdrop-blur">
+    <div className="glass animate-rise absolute right-3 bottom-40 z-30 flex w-72 flex-col gap-2 rounded-2xl p-3 md:right-6 md:w-80">
+      {still && (
+        // eslint-disable-next-line @next/next/no-img-element -- a small still, already sized by its source
+        <img src={still} alt="" className="aspect-video w-full rounded-[10px] object-cover max-sm:hidden" />
+      )}
+      <p className="text-xs text-brass-hot">
+        {autoAdvance ? `Next episode in ${Math.max(0, remaining)}s` : 'Up next'}
+      </p>
+      {episode && <strong className="truncate text-base font-medium">{episode.name}</strong>}
       {autoAdvance && (
-        <div className="h-1 bg-bone/15">
+        <div className="h-[3px] overflow-hidden rounded-full bg-bone/20">
           <div className="h-full bg-brass transition-[width] duration-1000 ease-linear" style={{ width: `${progress}%` }} />
         </div>
       )}
-      <div className="space-y-3 p-5">
-        <p className="label-mono text-ash">
-          {autoAdvance ? `Next episode in ${Math.max(0, remaining)}s` : 'Up next'}
-        </p>
-        <div className="flex gap-2">
-          <button
-            onClick={onPlay}
-            className="chamfer-sm focus-brass flex flex-1 items-center justify-center gap-2 bg-brass py-2 font-semibold text-[#17110a] transition hover:bg-brass-hot"
-          >
-            <PlayIcon className="h-5 w-5" />
-            Play now
-          </button>
-          <button
-            onClick={onDismiss}
-            className="chamfer-sm focus-brass bg-bone/10 px-4 py-2 font-semibold text-bone transition hover:bg-bone/20"
-          >
-            {autoAdvance ? 'Cancel' : 'Dismiss'}
-          </button>
-        </div>
+      <div className="flex gap-2 pt-1">
+        <button
+          onClick={onPlay}
+          className="focus-brass flex flex-1 items-center justify-center gap-2 rounded-full bg-bone py-2 font-semibold text-night transition hover:bg-white"
+        >
+          <PlayIcon className="h-5 w-5" />
+          Play now
+        </button>
+        <button
+          onClick={onDismiss}
+          className="focus-brass rounded-full bg-bone/10 px-4 py-2 font-semibold text-bone transition hover:bg-bone/20"
+        >
+          {autoAdvance ? 'Cancel' : 'Dismiss'}
+        </button>
       </div>
     </div>
   );

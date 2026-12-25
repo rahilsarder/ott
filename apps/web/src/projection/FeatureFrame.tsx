@@ -7,122 +7,82 @@ import { formatDuration, formatRating } from '@/lib/format';
 import { Button } from './ui';
 
 /**
- * The feature presentation.
- *
- * Artwork is inset in darkness like a projected image rather than bleeding to
- * the edges, and the title overlaps its lower edge — the one deliberate break
- * in the grid, and the thing that stops this reading as every other streaming
- * hero.
+ * The Home hero: full-bleed artwork that runs under the floating navigation and
+ * dissolves into the page. Its height leaves the first shelf showing.
  */
+const FRAME = 'relative -mt-16 flex h-[clamp(420px,57svh,1100px)] items-end overflow-hidden';
+
 export function FeatureFrame({
   title,
-  resumeHref,
-  resumeLabel,
+  eyebrow,
+  playHref,
+  playLabel,
   onSave,
   saved,
 }: {
   title: TitleCard;
-  resumeHref: string;
-  /** "Resume S1 E4 · 22 min left" when there is history, otherwise "Play". */
-  resumeLabel: string;
+  /** "Continue watching · 42 min left" */
+  eyebrow?: string;
+  playHref: string;
+  playLabel: string;
   onSave?: () => void;
   saved?: boolean;
 }) {
   const facts = [
-    formatRating(title.rating),
+    title.type === 'SERIES' ? 'Series' : 'Movie',
     title.year ? String(title.year) : '',
-    title.type === 'SERIES' ? 'Series' : formatDuration(title.durationSec),
+    title.type === 'SERIES' ? '' : formatDuration(title.durationSec),
+    formatRating(title.rating),
     title.genres
       .slice(0, 2)
       .map((g) => g.name)
-      .join(' · '),
+      .join(', '),
   ].filter(Boolean);
 
   return (
-    /*
-     * A 21:9 crop is a letterbox sliver on a phone, so the frame turns portrait
-     * and the copy moves inside it — the first screen is one composed image
-     * rather than a strip with text under it. On desktop the copy returns to
-     * overlapping the frame's lower edge, which is the signature.
-     */
-    <section className="relative px-4 pt-6 pb-8 md:px-12 md:pt-8 md:pb-12">
-      <div className="chamfer-lg grain-over relative aspect-[3/4] overflow-hidden bg-night-3 shadow-[0_0_90px_rgb(200_150_62/0.10)] sm:aspect-[16/9] md:aspect-[21/9]">
-        {/*
-          Two sources rather than one: a portrait frame wants poster art, a
-          landscape one wants the backdrop. Swapped in CSS so there is no
-          viewport check during render and nothing to get wrong on the server.
-        */}
-        {(title.posterUrl ?? title.backdropUrl) && (
-          <Image
-            src={(title.posterUrl ?? title.backdropUrl)!}
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover sm:hidden"
-          />
-        )}
-        {title.backdropUrl && (
-          <Image
-            src={title.backdropUrl}
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="hidden object-cover sm:block"
-          />
-        )}
-        {/* Light falls off at the edges, as it would from a lamp. */}
-        <span
-          className="absolute inset-0"
-          style={{
-            background: 'radial-gradient(70% 90% at 58% 45%, transparent 28%, rgb(10 9 8 / 0.88) 100%)',
-          }}
+    <section className={FRAME}>
+      {/* A phone frame is portrait, so it takes the poster; swapped in CSS. */}
+      {(title.posterUrl ?? title.backdropUrl) && (
+        <Image
+          src={(title.posterUrl ?? title.backdropUrl)!}
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover sm:hidden"
         />
-        {/* On a phone the copy sits on the image, so it needs its own floor. */}
-        <span className="absolute inset-x-0 bottom-0 h-2/3 bg-linear-to-t from-night via-night/80 to-transparent md:hidden" />
-      </div>
+      )}
+      {title.backdropUrl && (
+        <Image
+          src={title.backdropUrl}
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          className="hidden object-cover object-[50%_25%] sm:block"
+        />
+      )}
+      <span aria-hidden className="absolute inset-0 bg-linear-to-t from-night via-night/55 via-30% to-transparent" />
+      <span aria-hidden className="absolute inset-0 hidden bg-linear-to-r from-night/85 via-night/30 to-transparent sm:block" />
+      {/* Keeps the pill legible over a bright sky. */}
+      <span aria-hidden className="absolute inset-x-0 top-0 h-28 bg-linear-to-b from-night/70 to-transparent" />
 
-      {/*
-        A constant lift, not one that grows with the breakpoint. The row below
-        the heading sits at (frameBottom − lift + headingHeight + gap), so
-        keeping the lift under the heading's own height means it can never reach
-        the frame at any width. Only the heading crosses that edge.
-      */}
-      <div className="absolute inset-x-4 bottom-8 z-2 flex max-w-2xl flex-col gap-3 md:static md:-mt-10 md:ml-6">
-        <span className="label-mono text-brass">Feature presentation</span>
-
-        <h1 className="text-[clamp(2.25rem,7vw,4.5rem)] leading-[0.9] font-semibold tracking-[-0.045em] text-balance drop-shadow-[0_6px_40px_rgb(10_9_8/0.9)]">
+      <div className="relative z-1 flex max-w-2xl flex-col items-start gap-3 px-4 pb-6 md:px-12 md:pb-8">
+        {eyebrow && <span className="text-xs text-brass-hot">{eyebrow}</span>}
+        <h1 className="text-[clamp(2.25rem,5.6vw,6rem)] leading-[1.02] font-medium tracking-[-0.025em] text-balance">
           {title.name}
         </h1>
-
-        <div className="flex flex-wrap items-center gap-2.5 text-sm text-ash">
-          {facts.map((fact, index) => (
-            <span key={fact} className="flex items-center gap-2.5">
-              {index > 0 && <span aria-hidden className="size-[3px] rounded-full bg-ash-dim" />}
-              {index === 0 && title.rating ? (
-                <span className="label-mono border border-ash-dim px-1.5 py-0.5 text-bone">{fact}</span>
-              ) : (
-                <span>{fact}</span>
-              )}
-            </span>
-          ))}
-        </div>
-
-        {title.synopsis && (
-          <p className="line-clamp-3 max-w-[46ch] text-sm text-ash md:text-base">{title.synopsis}</p>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Link href={resumeHref} className="contents">
-            <Button>▶ {resumeLabel}</Button>
+        <p className="text-sm text-[#b8afa3]">{facts.join(' · ')}</p>
+        <div className="flex flex-wrap items-center gap-2 pt-2">
+          <Link href={playHref} className="contents">
+            <Button>{playLabel}</Button>
           </Link>
           <Link href={`/title/${title.slug}`} className="contents">
             <Button variant="quiet">Details</Button>
           </Link>
           {onSave && (
             <Button variant="quiet" onClick={onSave} aria-pressed={saved}>
-              {saved ? '✓ Saved' : '＋ Save'}
+              {saved ? '✓ In my list' : '＋ My list'}
             </Button>
           )}
         </div>
@@ -134,11 +94,10 @@ export function FeatureFrame({
 /** Matching skeleton, so the first paint reserves the same space. */
 export function FeatureFrameSkeleton() {
   return (
-    <section className="px-4 pt-6 pb-8 md:px-12 md:pt-8 md:pb-12">
-      <div className="chamfer-lg aspect-[16/9] animate-pulse bg-night-2 md:aspect-[21/9]" />
-      <div className="relative z-2 -mt-10 flex max-w-2xl flex-col gap-3 md:-mt-16 md:ml-6">
-        <div className="h-12 w-2/3 animate-pulse bg-night-2 md:h-16" />
-        <div className="h-4 w-1/3 animate-pulse bg-night-2" />
+    <section className={FRAME}>
+      <div className="flex w-full max-w-2xl flex-col gap-3 px-4 pb-8 md:px-12">
+        <div className="h-14 w-2/3 animate-pulse rounded-full bg-night-2" />
+        <div className="h-4 w-1/3 animate-pulse rounded-full bg-night-2" />
       </div>
     </section>
   );
