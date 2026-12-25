@@ -1,11 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { DeviceVerifyResponse } from '@ott/shared';
 import { api, ApiError } from '@/lib/api';
 import { AuthGate } from '@/components/AuthGate';
-import { Banner, Button, Field, inputClass, Panel } from '@/projection/ui';
+import { cn } from '@/lib/format';
+import { Banner, Button, Field, Panel } from '@/projection/ui';
 
 export default function LinkPage() {
   return (
@@ -57,9 +59,9 @@ function LinkDevice() {
   };
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-night px-4">
+    <main className="grid min-h-dvh place-items-center bg-night px-4 font-projection text-bone">
       <Panel className="w-full max-w-sm space-y-4">
-        <h1 className="text-lg font-semibold text-bone">Link a device</h1>
+        <h1 className="text-lg font-semibold text-bone">Sign in a TV</h1>
 
         {stage === 'entry' && (
           <form
@@ -69,18 +71,34 @@ function LinkDevice() {
             }}
             className="space-y-3"
           >
-            <Field label="Code shown on your device" hint="8 characters, from the TV or sign-in screen">
-              <input
-                className={inputClass}
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 8))}
-                autoFocus
-                autoComplete="off"
-                placeholder="ABCD2345"
-              />
+            <Field label="Code shown on your TV" hint="8 characters, from the TV or sign-in screen">
+              {/* One real input, drawn as eight boxes. */}
+              <span className="relative grid grid-cols-8 gap-1.5">
+                <input
+                  className="peer absolute inset-0 z-1 w-full cursor-text opacity-0"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 8))}
+                  autoFocus
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                />
+                {Array.from({ length: 8 }, (_, i) => (
+                  <span
+                    key={i}
+                    aria-hidden
+                    className={cn(
+                      'grid h-12 place-items-center rounded-lg border bg-night-3 text-lg font-semibold',
+                      i === Math.min(code.length, 7) ? 'border-hairline peer-focus:border-brass-hot' : 'border-hairline',
+                    )}
+                  >
+                    {code[i]}
+                  </span>
+                ))}
+              </span>
             </Field>
             <Button type="submit" disabled={code.length !== 8} className="w-full">
-              Continue
+              Sign in the TV
             </Button>
           </form>
         )}
@@ -113,6 +131,10 @@ function LinkDevice() {
 
         {stage === 'approved' && <Banner tone="ok">Signed in. You can close this page.</Banner>}
         {stage === 'denied' && <Banner tone="warn">Sign-in request denied.</Banner>}
+
+        <Link href="/" className="focus-brass block py-2 text-center text-sm text-ash">
+          Back to home
+        </Link>
       </Panel>
     </main>
   );

@@ -279,6 +279,8 @@ function Hero({ title, playHref }: { title: TitleDetail; playHref: string | null
     setTrailerMuted((m) => !m);
   };
 
+  const [fullSynopsis, setFullSynopsis] = useState(false);
+
   const facts = [
     formatRating(title.rating),
     title.type === 'SERIES'
@@ -353,7 +355,9 @@ function Hero({ title, playHref }: { title: TitleDetail; playHref: string | null
             {title.name}
           </h1>
 
-          <ul className="flex flex-wrap gap-2">
+          {/* One line on a phone; pills wrap to three there. */}
+          <p className="text-xs text-bone/80 md:hidden">{facts.join(' · ')}</p>
+          <ul className="hidden flex-wrap gap-2 md:flex">
             {facts.map((fact) => (
               <li key={fact} className="rounded-full bg-night-3/80 px-3 py-1 text-xs text-bone">
                 {fact}
@@ -361,13 +365,19 @@ function Hero({ title, playHref }: { title: TitleDetail; playHref: string | null
             ))}
           </ul>
 
-          <p className="line-clamp-3 max-w-[56ch] text-sm text-[#b8afa3] md:text-[0.9375rem]">
+          <p className={cn('max-w-[56ch] text-sm text-[#b8afa3] md:line-clamp-3 md:text-[0.9375rem]', !fullSynopsis && 'line-clamp-3')}>
             {title.synopsis || 'No synopsis available.'}
           </p>
+          {(title.synopsis?.length ?? 0) > 140 && (
+            <button onClick={() => setFullSynopsis((v) => !v)} className="focus-brass -mt-1 py-1 text-xs text-brass-hot md:hidden">
+              {fullSynopsis ? 'Less' : 'More'}
+            </button>
+          )}
 
-          <div className="flex flex-wrap items-center gap-2 pt-2">
+          {/* On a phone: Play takes its own full-width line, the rest share the next one. */}
+          <div className="flex flex-wrap items-center gap-2 pt-2 max-md:w-full max-md:[&>a>button]:min-h-11 max-md:[&>a>button]:w-full max-md:[&>button]:min-h-11 max-md:[&>button]:flex-1">
             {playHref ? (
-              <Link href={playHref} className="contents">
+              <Link href={playHref} className="contents max-md:block max-md:w-full">
                 <Button>{title.resume?.label ?? 'Play'}</Button>
               </Link>
             ) : (

@@ -7,6 +7,7 @@ import type { SubtitleOption } from '@/lib/use-subtitle-tracks';
 import { cn, formatClock } from '@/lib/format';
 import { timeFromPointer } from '@/lib/scrub';
 import { formatOffset } from '@/lib/subtitle-offset';
+import { Sheet } from '@/projection/Sheet';
 import { LiveDot } from '@/projection/ui';
 import {
   ArrowLeftIcon,
@@ -27,6 +28,10 @@ const PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2];
 const OFFSET_STEP_SEC = 0.5;
 
 interface Props {
+  /** `stacked`: an upright phone. `line`: a phone turned sideways. `full`: everything wider. */
+  layout: 'full' | 'stacked' | 'line';
+  /** A jump or stall is loading: the big play button gives way to the spinner. */
+  loading: boolean;
   session: PlaybackSession;
   visible: boolean;
   playing: boolean;
@@ -75,7 +80,11 @@ export function PlayerControls(props: Props) {
     activeSubtitle,
     subtitleOffset,
     channelStrip,
+    layout,
   } = props;
+  const stacked = layout === 'stacked';
+  const line = layout === 'line';
+  const phone = stacked || line;
 
   const [panelOpen, setPanelOpen] = useState(false);
   const [stripOpen, setStripOpen] = useState(true);
@@ -117,6 +126,181 @@ export function PlayerControls(props: Props) {
     if (!visible) setPanelOpen(false);
   }, [visible]);
 
+  const playButton = (
+    <ControlButton onClick={props.onTogglePlay} label={playing ? 'Pause' : 'Play'}>
+      {playing ? <PauseIcon className="h-6 w-6 md:h-7 md:w-7" /> : <PlayIcon className="h-6 w-6 md:h-7 md:w-7" />}
+    </ControlButton>
+  );
+  const previousButton = (
+    <ControlButton
+      onClick={() => session.previousEpisodeId && props.onEpisode(session.previousEpisodeId)}
+      label="Previous episode"
+      disabled={!session.previousEpisodeId}
+    >
+      <PreviousEpisodeIcon className="h-5 w-5 md:h-6 md:w-6" />
+    </ControlButton>
+  );
+  const nextButton = (
+    <ControlButton
+      onClick={() => session.nextEpisodeId && props.onEpisode(session.nextEpisodeId)}
+      label="Next episode"
+      disabled={!session.nextEpisodeId}
+    >
+      <NextEpisodeIcon className="h-5 w-5 md:h-6 md:w-6" />
+    </ControlButton>
+  );
+  const episodeButtons = session.kind === 'episode' && (
+    <>
+      {previousButton}
+      {nextButton}
+    </>
+  );
+
+  const timeline = (
+    <div
+      ref={trackRef}
+      role="slider"
+      tabIndex={0}
+      aria-label="Seek"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(duration)}
+      aria-valuenow={Math.round(shownTime)}
+      aria-valuetext={`${formatClock(shownTime)} of ${formatClock(duration)}`}
+      className={cn(
+        'relative flex h-8 cursor-pointer touch-none items-center',
+        line ? 'min-w-0 flex-1' : 'mb-1',
+        visible && 'pointer-events-auto',
+      )}
+      onPointerEnter={() => setHovering(true)}
+      onPointerLeave={() => setHovering(false)}
+      onPointerDown={(e) => {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* pointer already gone */
+        }
+        setScrubTime(timeAt(e.clientX));
+        props.onScrubbingChange(true);
+      }}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) setScrubTime(timeAt(e.clientX));
+      }}
+      onPointerUp={(e) => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        const target = timeAt(e.clientX);
+        setScrubTime(null);
+        props.onScrubbingChange(false);
+        props.onSeek(target);
+      }}
+      onPointerCancel={() => {
+        setScrubTime(null);
+        props.onScrubbingChange(false);
+      }}
+    >
+      <div
+        className={cn(
+          'w-full overflow-hidden rounded-full bg-bone/20 transition-[height] duration-150',
+          scrubbing || hovering ? 'h-2' : 'h-1',
+        )}
+      >
+        <div className="h-full rounded-full bg-brass-hot" style={{ width: `${progress}%` }} />
+      </div>
+      <div
+        className={cn(
+          'pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brass-hot shadow transition-[width,height,opacity] duration-150',
+          scrubbing ? 'h-5 w-5 opacity-100' : hovering ? 'h-3.5 w-3.5 opacity-100' : 'h-3.5 w-3.5 opacity-0',
+        )}
+        style={{ left: `${progress}%` }}
+      />
+      {scrubbing && (
+        <div
+          className="label-mono pointer-events-none absolute bottom-full mb-1 -translate-x-1/2 bg-night/90 px-2.5 py-1 text-sm tabular-nums text-bone"
+          style={{ left: `${Math.min(96, Math.max(4, progress))}%` }}
+        >
+          {formatClock(shownTime)}
+        </div>
+      )}
+    </div>
+  );
+
+  const settings = (
+    <>
+      {subtitleOptions.length > 0 && (
+        <div className="flex min-w-48 flex-col">
+          <PanelHead>Subtitles</PanelHead>
+          <Option label="Off" active={activeSubtitle === null} onClick={() => props.onSubtitleSelect(null)} />
+          {subtitleOptions.map((t) => (
+            <Option
+              key={t.index}
+              label={t.label}
+              active={activeSubtitle === t.index}
+              onClick={() => props.onSubtitleSelect(t.index)}
+            />
+          ))}
+          {activeSubtitle !== null && (
+            <>
+              <PanelHead className="mt-3">Timing</PanelHead>
+              <div className="flex items-center gap-2">
+                <Step
+                  label="Show subtitles sooner"
+                  onClick={() => props.onSubtitleOffset(subtitleOffset - OFFSET_STEP_SEC)}
+                >
+                  −
+                </Step>
+                <span className="min-w-16 text-center tabular-nums" aria-live="polite">
+                  {formatOffset(subtitleOffset)}
+                </span>
+                <Step
+                  label="Show subtitles later"
+                  onClick={() => props.onSubtitleOffset(subtitleOffset + OFFSET_STEP_SEC)}
+                >
+                  +
+                </Step>
+                {subtitleOffset !== 0 && (
+                  <button
+                    onClick={() => props.onSubtitleOffset(0)}
+                    className="focus-brass rounded-full px-2 py-1 text-brass"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {qualities.length > 1 && (
+        <div className="flex min-w-24 flex-col">
+          <PanelHead>Quality</PanelHead>
+          <Option label="Auto" active={currentQuality === -1} onClick={() => props.onQuality(-1)} />
+          {qualities.map((q) => (
+            <Option
+              key={q.index}
+              label={`${q.height}p`}
+              active={currentQuality === q.index}
+              onClick={() => props.onQuality(q.index)}
+            />
+          ))}
+        </div>
+      )}
+
+      {!session.isLive && (
+        <div className="flex min-w-24 flex-col">
+          <PanelHead>Speed</PanelHead>
+          {PLAYBACK_RATES.map((rate) => (
+            <Option
+              key={rate}
+              label={`${rate}×`}
+              active={playbackRate === rate}
+              onClick={() => props.onPlaybackRate(rate)}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  );
+
   return (
     /*
      * The root spans the whole player but must never receive pointer events:
@@ -129,7 +313,7 @@ export function PlayerControls(props: Props) {
         visible ? 'opacity-100' : 'opacity-0',
       )}
     >
-      <header className="flex items-start gap-4 p-5 md:p-7">
+      <header className={cn('flex items-start gap-4', phone ? 'p-2' : 'p-5 md:p-7')}>
         <button
           onClick={props.onBack}
           aria-label="Back"
@@ -140,11 +324,11 @@ export function PlayerControls(props: Props) {
         >
           <ArrowLeftIcon className="h-6 w-6" />
         </button>
-        <div className="min-w-0 pt-1">
+        <div className={cn('min-w-0 pt-1', stacked && 'hidden')}>
           <h1 className="truncate text-lg font-medium tracking-[-0.025em] text-bone drop-shadow md:text-2xl">{session.title}</h1>
           {session.subtitle && <p className="truncate text-sm text-ash">{session.subtitle}</p>}
         </div>
-        {session.isLive && (
+        {session.isLive && !stacked && (
           <span className="glass ml-auto flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-brass-hot">
             <LiveDot />
             Live
@@ -155,8 +339,13 @@ export function PlayerControls(props: Props) {
       {/* Only the timeline and the button row take touches. The gradient padding around them must
           stay transparent to pointer events, or on a landscape phone it would swallow most of the
           screen and double-tap/hold/swipe would only work in a thin middle band while controls show. */}
-      <div className="flex min-h-0 flex-col justify-end gap-3 bg-gradient-to-t from-night/80 to-transparent p-3 pt-10 md:p-6 md:pt-16">
-        {panelOpen && (
+      <div
+        className={cn(
+          'flex min-h-0 flex-col justify-end gap-3 bg-gradient-to-t from-night/80 to-transparent',
+          stacked ? 'gap-0 px-3' : 'p-3 pt-10 md:p-6 md:pt-16',
+        )}
+      >
+        {panelOpen && !phone && (
           <div
             role="group"
             aria-label="Playback settings"
@@ -165,176 +354,66 @@ export function PlayerControls(props: Props) {
               visible && 'pointer-events-auto',
             )}
           >
-            {subtitleOptions.length > 0 && (
-              <div className="flex min-w-48 flex-col">
-                <PanelHead>Subtitles</PanelHead>
-                <Option label="Off" active={activeSubtitle === null} onClick={() => props.onSubtitleSelect(null)} />
-                {subtitleOptions.map((t) => (
-                  <Option
-                    key={t.index}
-                    label={t.label}
-                    active={activeSubtitle === t.index}
-                    onClick={() => props.onSubtitleSelect(t.index)}
-                  />
-                ))}
-                {activeSubtitle !== null && (
-                  <>
-                    <PanelHead className="mt-3">Timing</PanelHead>
-                    <div className="flex items-center gap-2">
-                      <Step
-                        label="Show subtitles earlier"
-                        onClick={() => props.onSubtitleOffset(subtitleOffset - OFFSET_STEP_SEC)}
-                      >
-                        −
-                      </Step>
-                      <span className="min-w-16 text-center tabular-nums" aria-live="polite">
-                        {formatOffset(subtitleOffset)}
-                      </span>
-                      <Step
-                        label="Show subtitles later"
-                        onClick={() => props.onSubtitleOffset(subtitleOffset + OFFSET_STEP_SEC)}
-                      >
-                        +
-                      </Step>
-                      {subtitleOffset !== 0 && (
-                        <button
-                          onClick={() => props.onSubtitleOffset(0)}
-                          className="focus-brass rounded-full px-2 py-1 text-brass"
-                        >
-                          Reset
-                        </button>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            {qualities.length > 1 && (
-              <div className="flex min-w-24 flex-col">
-                <PanelHead>Quality</PanelHead>
-                <Option label="Auto" active={currentQuality === -1} onClick={() => props.onQuality(-1)} />
-                {qualities.map((q) => (
-                  <Option
-                    key={q.index}
-                    label={`${q.height}p`}
-                    active={currentQuality === q.index}
-                    onClick={() => props.onQuality(q.index)}
-                  />
-                ))}
-              </div>
-            )}
-
-            {!session.isLive && (
-              <div className="flex min-w-24 flex-col">
-                <PanelHead>Speed</PanelHead>
-                {PLAYBACK_RATES.map((rate) => (
-                  <Option
-                    key={rate}
-                    label={`${rate}×`}
-                    active={playbackRate === rate}
-                    onClick={() => props.onPlaybackRate(rate)}
-                  />
-                ))}
-              </div>
-            )}
+            {settings}
           </div>
         )}
+        {panelOpen && phone && (
+          <Sheet label="Subtitles and speed" onClose={() => setPanelOpen(false)} className="pointer-events-auto">
+            <div className="flex flex-wrap gap-x-8 gap-y-4 pb-2 text-sm [&_button[aria-pressed]]:min-h-11">{settings}</div>
+          </Sheet>
+        )}
 
-        {channelStrip && stripOpen && !panelOpen && (
+        {channelStrip && stripOpen && !stacked && !panelOpen && (
           <div className={cn('min-w-0', visible && 'pointer-events-auto')}>{channelStrip}</div>
         )}
 
-        <div className={cn('glass rounded-2xl px-3 py-2.5 md:px-5 md:py-3.5', visible && 'pointer-events-auto')}>
-        {!session.isLive && (
-          <div
-            ref={trackRef}
-            role="slider"
-            tabIndex={0}
-            aria-label="Seek"
-            aria-valuemin={0}
-            aria-valuemax={Math.round(duration)}
-            aria-valuenow={Math.round(shownTime)}
-            aria-valuetext={`${formatClock(shownTime)} of ${formatClock(duration)}`}
-            className={cn(
-              'relative mb-1 flex h-8 cursor-pointer touch-none items-center',
-              visible && 'pointer-events-auto',
-            )}
-            onPointerEnter={() => setHovering(true)}
-            onPointerLeave={() => setHovering(false)}
-            onPointerDown={(e) => {
-              try {
-                e.currentTarget.setPointerCapture(e.pointerId);
-              } catch {
-                /* pointer already gone */
-              }
-              setScrubTime(timeAt(e.clientX));
-              props.onScrubbingChange(true);
-            }}
-            onPointerMove={(e) => {
-              if (e.currentTarget.hasPointerCapture(e.pointerId)) setScrubTime(timeAt(e.clientX));
-            }}
-            onPointerUp={(e) => {
-              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-              const target = timeAt(e.clientX);
-              setScrubTime(null);
-              props.onScrubbingChange(false);
-              props.onSeek(target);
-            }}
-            onPointerCancel={() => {
-              setScrubTime(null);
-              props.onScrubbingChange(false);
-            }}
-          >
-            <div
-              className={cn(
-                'w-full overflow-hidden rounded-full bg-bone/20 transition-[height] duration-150',
-                scrubbing || hovering ? 'h-2' : 'h-1',
-              )}
-            >
-              <div className="h-full rounded-full bg-brass-hot" style={{ width: `${progress}%` }} />
+        {stacked ? (
+          <div className={cn(visible && 'pointer-events-auto')}>
+            <div className="flex items-center gap-1">
+              <span className="mr-auto text-[0.6875rem] tabular-nums text-bone/90 drop-shadow">
+                {session.isLive ? 'Live' : `${formatClock(shownTime)} / ${formatClock(duration)}`}
+              </span>
+              <ControlButton onClick={() => setPanelOpen(true)} label="Subtitles and speed">
+                <SettingsIcon className="h-5 w-5" />
+              </ControlButton>
+              <ControlButton onClick={props.onToggleFullscreen} label="Fullscreen">
+                <FullscreenIcon className="h-5 w-5" />
+              </ControlButton>
             </div>
-            <div
-              className={cn(
-                'pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brass-hot shadow transition-[width,height,opacity] duration-150',
-                scrubbing ? 'h-5 w-5 opacity-100' : hovering ? 'h-3.5 w-3.5 opacity-100' : 'h-3.5 w-3.5 opacity-0',
-              )}
-              style={{ left: `${progress}%` }}
-            />
-            {scrubbing && (
-              <div
-                className="label-mono pointer-events-none absolute bottom-full mb-1 -translate-x-1/2 bg-night/90 px-2.5 py-1 text-sm tabular-nums text-bone"
-                style={{ left: `${Math.min(96, Math.max(4, progress))}%` }}
-              >
-                {formatClock(shownTime)}
-              </div>
-            )}
+            {!session.isLive && timeline}
           </div>
-        )}
+        ) : line ? (
+          <div className={cn('flex min-w-0 items-center gap-2', visible && 'pointer-events-auto')}>
+            {playButton}
+            {episodeButtons}
+            {session.isLive ? (
+              <span className="mr-auto text-xs text-[#b8afa3]">Live</span>
+            ) : (
+              <>
+                <span className="shrink-0 text-xs tabular-nums">{formatClock(shownTime)}</span>
+                {timeline}
+                <span className="shrink-0 text-xs tabular-nums text-[#b8afa3]">{formatClock(duration)}</span>
+              </>
+            )}
+            {channelStrip && (
+              <Pill on={stripOpen} onClick={() => setStripOpen((open) => !open)}>
+                Channels
+              </Pill>
+            )}
+            <ControlButton onClick={() => setPanelOpen(true)} label="Subtitles and speed">
+              <SettingsIcon className="h-5 w-5" />
+            </ControlButton>
+            <ControlButton onClick={props.onToggleFullscreen} label="Fullscreen">
+              {fullscreen ? <FullscreenExitIcon className="h-5 w-5" /> : <FullscreenIcon className="h-5 w-5" />}
+            </ControlButton>
+          </div>
+        ) : (
+        <div className={cn('glass rounded-2xl px-3 py-2.5 md:px-5 md:py-3.5', visible && 'pointer-events-auto')}>
+        {!session.isLive && timeline}
 
         <div className={cn('flex min-w-0 items-center gap-1.5 sm:gap-3 md:gap-5', visible && 'pointer-events-auto')}>
-          <ControlButton onClick={props.onTogglePlay} label={playing ? 'Pause' : 'Play'}>
-            {playing ? <PauseIcon className="h-6 w-6 md:h-7 md:w-7" /> : <PlayIcon className="h-6 w-6 md:h-7 md:w-7" />}
-          </ControlButton>
-
-          {session.kind === 'episode' && (
-            <>
-              <ControlButton
-                onClick={() => session.previousEpisodeId && props.onEpisode(session.previousEpisodeId)}
-                label="Previous episode"
-                disabled={!session.previousEpisodeId}
-              >
-                <PreviousEpisodeIcon className="h-5 w-5 md:h-6 md:w-6" />
-              </ControlButton>
-              <ControlButton
-                onClick={() => session.nextEpisodeId && props.onEpisode(session.nextEpisodeId)}
-                label="Next episode"
-                disabled={!session.nextEpisodeId}
-              >
-                <NextEpisodeIcon className="h-5 w-5 md:h-6 md:w-6" />
-              </ControlButton>
-            </>
-          )}
+          {playButton}
+          {episodeButtons}
 
           {/* On a phone, double-tapping either side of the picture replaces these two. */}
           {!session.isLive && (
@@ -415,7 +494,26 @@ export function PlayerControls(props: Props) {
           </div>
         </div>
         </div>
+        )}
       </div>
+
+      {stacked && !props.loading && (
+        <div className={cn('absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center gap-5', visible && 'pointer-events-auto')}>
+          {session.kind === 'episode' && previousButton}
+          {!session.isLive && (
+            <ControlButton onClick={() => props.onSeekBy(-10)} label="Back 10 seconds">
+              <BackTenIcon className="h-7 w-7" />
+            </ControlButton>
+          )}
+          <span className="rounded-full bg-night/60 p-1.5">{playButton}</span>
+          {!session.isLive && (
+            <ControlButton onClick={() => props.onSeekBy(10)} label="Forward 10 seconds">
+              <ForwardTenIcon className="h-7 w-7" />
+            </ControlButton>
+          )}
+          {session.kind === 'episode' && nextButton}
+        </div>
+      )}
     </div>
   );
 }

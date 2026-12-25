@@ -340,7 +340,7 @@ export function PersonCard({ person }: { person: CreditSummary }) {
         sizes="80px"
         scrim={false}
         fallback={<span className="text-lg font-semibold">{person.name.charAt(0)}</span>}
-        className="chamfer-sm transition-transform duration-[260ms] ease-lamp group-hover:-translate-y-[3px] group-focus-visible:-translate-y-[3px]"
+        className="chamfer-sm transition-transform duration-[260ms] ease-lamp group-hover:-translate-y-[3px] group-focus-visible:-translate-y-[3px] max-md:rounded-full!"
       />
       <span className="mt-2 block line-clamp-2 text-xs leading-tight font-medium">{person.name}</span>
       {person.role && <span className="label-mono block truncate text-[0.5rem] text-ash-dim">{person.role}</span>}

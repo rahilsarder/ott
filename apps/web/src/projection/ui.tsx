@@ -172,7 +172,7 @@ export function SectionHead({
 /* ── Surfaces ────────────────────────────────────────────────────────────── */
 
 export function Panel({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={cn('border border-hairline bg-night-2 p-5', className)}>{children}</div>;
+  return <div className={cn('rounded-2xl border border-hairline bg-night-2 p-5', className)}>{children}</div>;
 }
 
 export function Banner({ tone, children }: { tone: 'ok' | 'warn' | 'bad'; children: React.ReactNode }) {
@@ -182,7 +182,7 @@ export function Banner({ tone, children }: { tone: 'ok' | 'warn' | 'bad'; childr
     bad: 'border-signal-bad/40 bg-signal-bad/10 text-signal-bad',
   } as const;
   return (
-    <p role="alert" className={cn('border px-3 py-2 text-sm', tones[tone])}>
+    <p role="alert" className={cn('rounded-xl border px-3 py-2 text-sm', tones[tone])}>
       {children}
     </p>
   );

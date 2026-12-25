@@ -114,16 +114,10 @@ export function BrowseView({
   const gridTitles = items.slice(railTitles.length);
   const genres = selected.genre.length;
 
-  return (
-    <div className="min-h-dvh bg-night pb-24 font-projection text-bone md:pb-16">
-      <TopNav />
-
-      <main className="flex flex-col gap-4 pt-4">
-        <header className="flex flex-wrap items-center gap-2 px-4 md:px-12">
-          <h1 className="mr-auto text-[2rem] leading-tight font-medium tracking-[-0.025em] capitalize">
-            {title} <span className="text-sm tracking-normal text-ash tabular-nums">{data ? count(total) : ''}</span>
-          </h1>
-          <Chip on={genres > 0} onClick={() => setSheetOpen(true)} disabled={!facets}>
+  // Beside the title on a wide screen; under the language row on a phone.
+  const controls = (
+    <>
+      <Chip on={genres > 0} onClick={() => setSheetOpen(true)} disabled={!facets}>
             {genres > 0 ? `Genre · ${genres}` : 'Genre'} ▾
           </Chip>
           <select
@@ -138,6 +132,19 @@ export function BrowseView({
               </option>
             ))}
           </select>
+    </>
+  );
+
+  return (
+    <div className="min-h-dvh bg-night pb-24 font-projection text-bone md:pb-16">
+      <TopNav />
+
+      <main className="flex flex-col gap-4 md:pt-4">
+        <header className="flex flex-wrap items-center gap-2 px-4 md:px-12">
+          <h1 className="mr-auto text-[2rem] leading-tight font-medium tracking-[-0.025em] capitalize">
+            {title} <span className="text-sm tracking-normal text-ash tabular-nums">{data ? count(total) : ''}</span>
+          </h1>
+          <div className="hidden items-center gap-2 md:flex">{controls}</div>
         </header>
 
         {facets && (
@@ -158,6 +165,8 @@ export function BrowseView({
             <Chip onClick={() => setSheetOpen(true)}>More languages</Chip>
           </div>
         )}
+
+        <div className="flex items-center gap-2 px-4 md:hidden">{controls}</div>
 
         {/* Languages already show as lit chips above; these are the rest. */}
         {activeCount > 0 && (

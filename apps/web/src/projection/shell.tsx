@@ -5,9 +5,12 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { Channel } from '@ott/shared';
 import { HomeIcon, MoviesIcon, SearchIcon, SeriesIcon, TvIcon } from '@/components/icons';
-import { IHUB_LOGO_SRC, isIhubBrand } from '@/lib/brand';
+import { isIhubBrand } from '@/lib/brand';
+import { BrandMark } from './BrandMark';
 import { cn } from '@/lib/format';
 import { useSession } from '@/lib/session';
+import { PHONE, useMedia } from '@/lib/use-media';
+import { Sheet } from './Sheet';
 import { LiveDot, LocalTime } from './ui';
 
 /* Saved lives under the avatar, not in the bar — it is a profile thing.
@@ -28,6 +31,8 @@ export function TopNav() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
+  const phone = useMedia(PHONE);
+
   const profileInitial = (profile?.name ?? user?.name ?? '?').charAt(0).toUpperCase();
   const avatarUrl = !avatarFailed ? (user?.avatarUrl ?? null) : null;
 
@@ -44,11 +49,15 @@ export function TopNav() {
      * under the pill pull it up with -mt-16. The empty space either side lets
      * clicks through to what is underneath.
      */
-    <header className="pointer-events-none sticky top-0 z-50 flex h-16 items-center justify-center px-4">
-      <nav className="glass pointer-events-auto flex items-center gap-1 rounded-full p-1.5">
-        <Link href="/" className="focus-brass rounded-full px-3 text-[0.9375rem] font-semibold tracking-[0.14em] uppercase">
+    <header className="pointer-events-none sticky top-0 z-50 flex h-16 items-center justify-center px-4 max-md:h-14">
+      {/* A phone has its destinations in the tab bar: just the mark and the account, no pill. */}
+      <nav className="md:glass pointer-events-auto flex items-center gap-1 rounded-full p-1.5 max-md:pointer-events-none max-md:w-full max-md:justify-between max-md:px-0">
+        <Link
+          href="/"
+          className="focus-brass pointer-events-auto rounded-full px-3 text-[0.9375rem] font-semibold tracking-[0.14em] uppercase drop-shadow max-md:px-0"
+        >
           {isIhubBrand() ? (
-            <img src={IHUB_LOGO_SRC} alt="iHub" className="h-6 w-auto" />
+            <BrandMark className="h-6" />
           ) : (
             <>
               i<span className="text-brass">Hub</span>
@@ -82,7 +91,7 @@ export function TopNav() {
          * in directly at /login.
          */}
         {user && (
-          <div className="relative ml-1">
+          <div className="pointer-events-auto relative ml-auto md:ml-1">
             <button
               onClick={() => setMenuOpen((open) => !open)}
               aria-label="Account menu"
@@ -103,7 +112,7 @@ export function TopNav() {
                 profileInitial
               )}
             </button>
-            {menuOpen && <AccountMenu onClose={() => setMenuOpen(false)} />}
+            {menuOpen && (phone ? <AccountSheet onClose={() => setMenuOpen(false)} /> : <AccountMenu onClose={() => setMenuOpen(false)} />)}
           </div>
         )}
       </nav>
@@ -167,6 +176,39 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** The account menu on a phone: a sheet, with the two places the tab bar has no room for. */
+function AccountSheet({ onClose }: { onClose: () => void }) {
+  const { user, profile, signOut, clearProfile } = useSession();
+  const router = useRouter();
+
+  const items = [
+    { label: 'My list', run: () => router.push('/my-list') },
+    { label: 'Switch profile', run: clearProfile },
+    { label: 'Sign in a TV', run: () => router.push('/link') },
+    ...(user?.role === 'ADMIN' ? [{ label: 'Admin', run: () => router.push('/admin') }] : []),
+    { label: 'Sign out', run: () => void signOut() },
+  ];
+
+  return (
+    <Sheet label="Account" onClose={onClose}>
+      <p className="truncate text-base font-medium">{profile?.name ?? user?.name}</p>
+      <p className="mb-2 truncate text-xs text-ash">{user?.email}</p>
+      {items.map((item) => (
+        <button
+          key={item.label}
+          onClick={() => {
+            onClose();
+            item.run();
+          }}
+          className="focus-brass block min-h-12 w-full rounded-xl text-left text-sm"
+        >
+          {item.label}
+        </button>
+      ))}
+    </Sheet>
+  );
+}
+
 /* ── Phone tab bar ───────────────────────────────────────────────────────── */
 
 /**
@@ -178,7 +220,7 @@ export function TabBar() {
   const pathname = usePathname();
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-50 flex border-t border-hairline bg-night-2 px-2 pt-2 pb-3 md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-50 flex border-t border-hairline bg-night-2 px-2 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
       {NAV.map((item) => {
         const active = pathname === item.href;
         const Icon = item.icon;

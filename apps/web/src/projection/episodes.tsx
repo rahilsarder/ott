@@ -33,7 +33,7 @@ export function SeasonPicker({
             aria-selected={active}
             onClick={() => onSelect(index)}
             className={cn(
-              'chamfer-sm focus-brass label-mono shrink-0 px-3 py-2 transition',
+              'chamfer-sm focus-brass label-mono shrink-0 px-3 py-2 transition max-md:min-h-11 max-md:rounded-full! max-md:px-4',
               active
                 ? 'bg-brass text-[#17110a]'
                 : 'border border-hairline text-ash hover:border-brass hover:text-brass-hot',

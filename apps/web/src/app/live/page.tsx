@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { MediaRow } from '@/projection/MediaRow';
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { useQuery } from '@tanstack/react-query';
@@ -131,7 +132,21 @@ function ChannelGrid() {
       {/* One grid, not a section per category: with a channel or two each, headed rows are mostly gaps. */}
       <section className="flex flex-col gap-3">
         <SectionHead title={category ?? 'All channels'} />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="md:hidden">
+          {groups
+            .flatMap((group) => group.channels)
+            .map((channel) => (
+              <MediaRow
+                key={channel.id}
+                href={`/watch/channel/${channel.id}`}
+                image={channel.logoUrl}
+                title={channel.name}
+                detail={channel.now?.title ?? channel.category}
+                aside="▶"
+              />
+            ))}
+        </div>
+        <div className="hidden grid-cols-3 gap-3 md:grid lg:grid-cols-4 xl:grid-cols-5">
           {groups
             .flatMap((group) => group.channels)
             .map((channel) => (

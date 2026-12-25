@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BrowseFacets, BrowseSort, FacetBucket } from '@ott/shared';
 import type { FacetKey } from '@/lib/browse';
+import { useSwipeDown } from './Sheet';
 import { Button, Chip, inputClass } from './ui';
 
 export const SORTS: { value: BrowseSort; label: string }[] = [
@@ -57,6 +58,8 @@ export function FilterSheet({
   // Closing through the dialog returns focus to whatever opened it.
   const close = () => ref.current?.close();
 
+  const swipe = useSwipeDown(close);
+
   const needle = find.trim().toLowerCase();
   const languages = facets.language.filter(
     (b) => b.label.toLowerCase().includes(needle) || b.value.toLowerCase().includes(needle),
@@ -88,7 +91,7 @@ export function FilterSheet({
       className="glass fixed inset-x-0 top-auto bottom-0 m-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-2xl p-0 text-bone backdrop:bg-night/60 md:inset-y-3 md:right-3 md:left-auto md:h-auto md:w-[440px] md:rounded-2xl"
     >
       <div className="flex h-full flex-col gap-4 p-5">
-        <div className="flex items-center justify-between">
+        <div {...swipe} className="flex touch-none items-center justify-between">
           <h2 className="text-base font-medium">Filters</h2>
           <Button variant="quiet" className="px-3 py-1.5" onClick={close}>
             Close

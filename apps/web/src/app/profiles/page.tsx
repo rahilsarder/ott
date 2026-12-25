@@ -9,6 +9,7 @@ import { useSession } from '@/lib/session';
 import { AVATAR_GRADIENTS, cn } from '@/lib/format';
 import { AuthGate } from '@/components/AuthGate';
 import { PencilIcon, PlusIcon, TrashIcon } from '@/components/icons';
+import { Button, inputClass } from '@/projection/ui';
 
 export default function ProfilesPage() {
   return (
@@ -63,8 +64,8 @@ function ProfilePicker() {
 
   if (isLoading) {
     return (
-      <main className="grid h-dvh place-items-center bg-ink">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-white/15 border-t-accent" />
+      <main className="grid h-dvh place-items-center bg-night">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-bone/15 border-t-brass-hot" />
       </main>
     );
   }
@@ -72,12 +73,12 @@ function ProfilePicker() {
   const canAdd = (profiles?.length ?? 0) < MAX_PROFILES_PER_ACCOUNT;
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-ink px-4 py-16">
+    <main className="grid min-h-dvh place-items-center bg-night px-4 py-16 font-projection text-bone">
       <div className="w-full max-w-3xl animate-fade-in text-center">
-        <h1 className="mb-10 text-3xl font-medium md:text-5xl">Who&apos;s watching?</h1>
+        <h1 className="mb-10 text-3xl font-medium tracking-[-0.025em] md:text-5xl">Who&apos;s watching?</h1>
 
         {error && (
-          <p role="alert" className="mx-auto mb-6 max-w-md rounded bg-accent/15 px-3 py-2 text-sm text-accent">
+          <p role="alert" className="mx-auto mb-6 max-w-md rounded-xl bg-signal-bad/10 px-3 py-2 text-sm text-signal-bad">
             {error}
           </p>
         )}
@@ -91,16 +92,16 @@ function ProfilePicker() {
               >
                 <span
                   className={cn(
-                    'grid aspect-square w-full place-items-center rounded-md bg-gradient-to-br text-3xl font-bold ring-white/0 transition-all duration-200 group-hover:ring-4 md:text-4xl',
+                    'grid aspect-square w-full place-items-center rounded-3xl bg-gradient-to-br text-3xl font-bold ring-white/0 transition-all duration-200 group-hover:ring-4 md:text-4xl',
                     AVATAR_GRADIENTS[profile.avatarKey] ?? AVATAR_GRADIENTS.red,
                     managing && 'opacity-50',
                   )}
                 >
                   {profile.name.charAt(0).toUpperCase()}
                 </span>
-                <span className="flex items-center gap-1.5 truncate text-sm text-white/70 group-hover:text-white">
+                <span className="flex items-center gap-1.5 truncate text-sm text-ash group-hover:text-bone">
                   {profile.name}
-                  {profile.isKids && <span className="rounded bg-white/20 px-1 text-[10px] uppercase">Kids</span>}
+                  {profile.isKids && <span className="rounded-full bg-bone/15 px-1.5 text-[0.625rem]">Kids</span>}
                 </span>
               </button>
 
@@ -108,7 +109,7 @@ function ProfilePicker() {
                 <button
                   onClick={() => remove.mutate(profile.id)}
                   aria-label={`Delete ${profile.name}`}
-                  className="absolute -right-2 -top-2 grid h-8 w-8 place-items-center rounded-full bg-accent transition hover:bg-accent-hover"
+                  className="absolute -right-2 -top-2 grid size-10 place-items-center rounded-full bg-signal-bad text-night"
                 >
                   <TrashIcon className="h-4 w-4" />
                 </button>
@@ -119,24 +120,24 @@ function ProfilePicker() {
           {canAdd && !creating && (
             <li>
               <button onClick={() => setCreating(true)} className="flex w-24 flex-col items-center gap-3 md:w-32">
-                <span className="grid aspect-square w-full place-items-center rounded-md border-2 border-dashed border-white/25 text-white/50 transition hover:border-white/60 hover:text-white">
+                <span className="grid aspect-square w-full place-items-center rounded-3xl bg-bone/10 text-ash transition hover:bg-bone/20 hover:text-bone">
                   <PlusIcon className="h-8 w-8" />
                 </span>
-                <span className="text-sm text-white/70">Add profile</span>
+                <span className="text-sm text-ash">Add profile</span>
               </button>
             </li>
           )}
         </ul>
 
         {creating && (
-          <div className="mx-auto mt-10 max-w-sm space-y-4 rounded-lg bg-surface p-6 text-left ring-1 ring-white/10">
+          <div className="mx-auto mt-10 max-w-sm space-y-4 rounded-2xl bg-night-2 p-6 text-left">
             <h2 className="font-semibold">New profile</h2>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Name"
               maxLength={24}
-              className="w-full rounded bg-white/10 px-3 py-2.5 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-white/50"
+              className={inputClass}
             />
 
             <div className="flex flex-wrap gap-2">
@@ -146,7 +147,7 @@ function ProfilePicker() {
                   onClick={() => setAvatarKey(key)}
                   aria-label={key}
                   className={cn(
-                    'h-9 w-9 rounded bg-gradient-to-br transition',
+                    'size-10 rounded-full bg-gradient-to-br transition',
                     AVATAR_GRADIENTS[key],
                     avatarKey === key ? 'ring-2 ring-white' : 'opacity-60 hover:opacity-100',
                   )}
@@ -154,43 +155,30 @@ function ProfilePicker() {
               ))}
             </div>
 
-            <label className="flex items-center gap-2 text-sm text-white/70">
+            <label className="flex min-h-11 items-center gap-2 text-sm text-ash">
               <input type="checkbox" checked={isKids} onChange={(e) => setIsKids(e.target.checked)} />
               Kids profile
             </label>
 
             <div className="flex gap-2">
-              <button
-                onClick={() => create.mutate()}
-                disabled={!name.trim() || create.isPending}
-                className="flex-1 rounded bg-white py-2 font-semibold text-black transition hover:bg-white/85 disabled:opacity-50"
-              >
+              <Button className="flex-1" onClick={() => create.mutate()} disabled={!name.trim() || create.isPending}>
                 Create
-              </button>
-              <button
-                onClick={() => { setCreating(false); setError(null); }}
-                className="rounded bg-white/15 px-4 py-2 font-semibold transition hover:bg-white/25"
-              >
+              </Button>
+              <Button variant="quiet" onClick={() => { setCreating(false); setError(null); }}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
         <div className="mt-12 flex items-center justify-center gap-3">
-          <button
-            onClick={() => setManaging((v) => !v)}
-            className="flex items-center gap-2 rounded border border-white/40 px-5 py-2 text-sm tracking-wide text-white/70 transition hover:border-white hover:text-white"
-          >
+          <Button variant="quiet" onClick={() => setManaging((v) => !v)}>
             <PencilIcon className="h-4 w-4" />
-            {managing ? 'Done' : 'Manage Profiles'}
-          </button>
-          <button
-            onClick={() => void signOut()}
-            className="rounded px-5 py-2 text-sm text-white/50 transition hover:text-white"
-          >
+            {managing ? 'Done' : 'Manage profiles'}
+          </Button>
+          <Button variant="ghost" className="border-0" onClick={() => void signOut()}>
             Sign out
-          </button>
+          </Button>
         </div>
       </div>
     </main>

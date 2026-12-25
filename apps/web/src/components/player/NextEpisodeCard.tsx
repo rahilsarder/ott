@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TitleDetail } from '@ott/shared';
 import { PlayIcon } from '@/components/icons';
+import { cn } from '@/lib/format';
 
 const COUNTDOWN_SEC = 10;
 
@@ -22,9 +23,11 @@ interface Props {
   episodeId: string;
   /** Used when the episode's own still is not to hand. */
   fallbackImage: string | null;
+  /** Under the video on an upright phone, floating over it everywhere else. */
+  inline?: boolean;
 }
 
-export function NextEpisodeCard({ onPlay, onDismiss, autoAdvance, episodeId, fallbackImage }: Props) {
+export function NextEpisodeCard({ onPlay, onDismiss, autoAdvance, episodeId, fallbackImage, inline }: Props) {
   const [remaining, setRemaining] = useState(COUNTDOWN_SEC);
   // The playback session says nothing about the next episode. Someone who came
   // through the title page already has it cached; asking the server would mean
@@ -48,10 +51,15 @@ export function NextEpisodeCard({ onPlay, onDismiss, autoAdvance, episodeId, fal
   const progress = autoAdvance ? ((COUNTDOWN_SEC - remaining) / COUNTDOWN_SEC) * 100 : 0;
 
   return (
-    <div className="glass animate-rise absolute right-3 bottom-40 z-30 flex w-72 flex-col gap-2 rounded-2xl p-3 md:right-6 md:w-80">
+    <div
+      className={cn(
+        'glass animate-rise z-30 flex flex-col gap-2 rounded-2xl p-3',
+        inline ? 'mx-4 mt-3 shrink-0' : 'absolute right-3 bottom-40 w-72 max-h-[calc(100%-1rem)] overflow-hidden md:right-6 md:w-80',
+      )}
+    >
       {still && (
         // eslint-disable-next-line @next/next/no-img-element -- a small still, already sized by its source
-        <img src={still} alt="" className="aspect-video w-full rounded-[10px] object-cover max-sm:hidden" />
+        <img src={still} alt="" className="aspect-video w-full rounded-[10px] object-cover max-sm:hidden [@media(max-height:500px)]:hidden" />
       )}
       <p className="text-xs text-brass-hot">
         {autoAdvance ? `Next episode in ${Math.max(0, remaining)}s` : 'Up next'}

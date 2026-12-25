@@ -10,6 +10,8 @@ const config: CapacitorConfig = {
   webDir: 'www',
   backgroundColor: '#050505',
   appendUserAgent: `OttAndroidApp/${process.env.VERSION_NAME ?? 'dev'}`,
+  // Light icons on the status and navigation bars, whatever theme the phone is in: the app is dark.
+  plugins: { SystemBars: { style: 'DARK' } },
   server: {
     url: serverUrl,
     cleartext: true,

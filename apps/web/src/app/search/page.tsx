@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { MediaRow } from '@/projection/MediaRow';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -141,10 +142,37 @@ function Search() {
             )}
 
             {titles.length > 0 && (
-              <FocusRail
-                key={`${titles[0].id}-${kind}`}
-                rail={{ title: 'Top result', titles: titles.slice(0, RAIL_RESULTS) }}
-              />
+              <>
+                <div className="hidden md:block">
+                  <FocusRail
+                    key={`${titles[0].id}-${kind}`}
+                    rail={{ title: 'Top result', titles: titles.slice(0, RAIL_RESULTS) }}
+                  />
+                </div>
+                {/* A phone: the best match large, the rest as rows. */}
+                <section className="flex flex-col gap-2 px-4 md:hidden">
+                  <SectionHead title="Top result" />
+                  <Link
+                    href={`/title/${titles[0].slug}`}
+                    className="focus-brass relative mb-1 flex aspect-video items-end overflow-hidden rounded-2xl bg-night-3 p-3 no-underline"
+                  >
+                    {(titles[0].backdropUrl ?? titles[0].posterUrl) && (
+                      <Image src={(titles[0].backdropUrl ?? titles[0].posterUrl)!} alt="" fill sizes="100vw" className="object-cover" />
+                    )}
+                    <span className="absolute inset-0 bg-linear-to-t from-night/90 to-transparent" />
+                    <strong className="relative text-lg font-medium">{titles[0].name}</strong>
+                  </Link>
+                  {titles.slice(1).map((title) => (
+                    <MediaRow
+                      key={title.id}
+                      href={`/title/${title.slug}`}
+                      image={title.backdropUrl ?? title.posterUrl}
+                      title={title.name}
+                      detail={[title.year, title.type === 'SERIES' ? 'Series' : 'Movie'].filter(Boolean).join(' · ')}
+                    />
+                  ))}
+                </section>
+              </>
             )}
 
             {channels.length > 0 && (
@@ -177,7 +205,7 @@ function Search() {
             )}
 
             {titles.length > RAIL_RESULTS && (
-              <section className="flex flex-col gap-3 px-4 md:px-12">
+              <section className="hidden flex-col gap-3 px-4 md:flex md:px-12">
                 <SectionHead title="Titles" meta={`${titles.length}`} />
                 <div className={GRID}>
                   {titles.slice(RAIL_RESULTS).map((title) => (

@@ -21,7 +21,7 @@ export default function AndroidAppPage() {
       <TopNav />
 
       <main className="px-4 pt-8 pb-16 md:px-12">
-        {isLoading && <div className="chamfer-md h-48 max-w-xl animate-pulse bg-night-2" />}
+        {isLoading && <div className="h-48 max-w-xl animate-pulse rounded-2xl bg-night-2" />}
 
         {error && (
           <p className="text-sm text-ash">
@@ -34,13 +34,13 @@ export default function AndroidAppPage() {
         {data && (
           <div className="flex max-w-xl flex-col gap-4">
             <h1 className="text-xl font-semibold tracking-[-0.015em] md:text-2xl">
-              Get the {BRAND_NAME} app for Android
+              Download the {BRAND_NAME} app
             </h1>
             <p className="text-sm text-ash">
               Version {data.versionName} · {(data.sizeBytes / 1_048_576).toFixed(1)} MB
             </p>
-            <a href={data.downloadUrl} download className="w-fit">
-              <Button>Download for Android</Button>
+            <a href={data.downloadUrl} download className="w-fit max-md:w-full">
+              <Button className="max-md:min-h-12 max-md:w-full">Download for Android</Button>
             </a>
             <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ash">
               <li>Open the downloaded file.</li>

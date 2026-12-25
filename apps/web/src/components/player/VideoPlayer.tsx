@@ -11,10 +11,12 @@ import { createLatestValueSender, getNativeDeviceControls, type DeviceState } fr
 import type { GestureAction, SwipeSide } from '@/lib/player-gestures';
 import { useSession } from '@/lib/session';
 import { useHlsPlayer } from '@/lib/use-hls-player';
+import { PHONE_SIDEWAYS, PHONE_UPRIGHT, useMedia } from '@/lib/use-media';
 import { useSubtitleTracks } from '@/lib/use-subtitle-tracks';
 import { ChannelStrip } from './ChannelStrip';
 import { GestureLayer } from './GestureLayer';
 import { PlayerControls } from './PlayerControls';
+import { PhoneDetails } from './PhoneDetails';
 import { NextEpisodeCard } from './NextEpisodeCard';
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
@@ -67,6 +69,11 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
   // "let me watch the rest of this episode", not "never offer the next one at all". A full
   // remount (moving to a genuinely different episode) resets this along with everything else.
   const nextCardDismissedRef = useRef(false);
+
+  const upright = useMedia(PHONE_UPRIGHT) && !fullscreen;
+  const sideways = useMedia(PHONE_SIDEWAYS);
+  // Where a jump is loading to, until the picture plays again.
+  const [loadingAt, setLoadingAt] = useState<number | null>(null);
 
   /**
    * `router.back()` silently does nothing when the player was opened directly —
@@ -171,6 +178,12 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
       if (session.nextEpisodeId) setNextCardTrigger('ended');
     };
 
+    const onSeeking = () => setLoadingAt(video.currentTime);
+    const onReady = () => setLoadingAt(null);
+    video.addEventListener('seeking', onSeeking);
+    video.addEventListener('playing', onReady);
+    video.addEventListener('canplay', onReady);
+
     video.addEventListener('timeupdate', onTime);
     video.addEventListener('durationchange', onDuration);
     video.addEventListener('play', onPlay);
@@ -180,6 +193,9 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
     video.addEventListener('ended', onEnded);
 
     return () => {
+      video.removeEventListener('seeking', onSeeking);
+      video.removeEventListener('playing', onReady);
+      video.removeEventListener('canplay', onReady);
       video.removeEventListener('timeupdate', onTime);
       video.removeEventListener('durationchange', onDuration);
       video.removeEventListener('play', onPlay);
@@ -311,6 +327,9 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
     }
     if (el.requestFullscreen) {
       await el.requestFullscreen().catch(() => undefined);
+      // A phone's fullscreen button means "turn it sideways". Refused outside Android.
+      const orientation = screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> };
+      if (window.matchMedia(PHONE_UPRIGHT).matches) await orientation.lock?.('landscape').catch(() => undefined);
       return;
     }
     // iOS Safari never implemented the Fullscreen API for arbitrary elements —
@@ -498,10 +517,25 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
     return () => window.removeEventListener('keydown', onKey);
   }, [togglePlay, seekBy, changeVolume, toggleMute, toggleFullscreen, nudgeControls, goBack]);
 
+  const loading = (player.buffering || loadingAt !== null) && !player.error;
+  const nextCard = nextCardTrigger && session.nextEpisodeId && (
+        <NextEpisodeCard
+          inline={upright}
+          autoAdvance={nextCardTrigger === 'ended'}
+          episodeId={session.nextEpisodeId}
+          fallbackImage={session.backdropUrl}
+          onPlay={() => router.replace(`/watch/episode/${session.nextEpisodeId}`)}
+          onDismiss={() => {
+            nextCardDismissedRef.current = true;
+            setNextCardTrigger(null);
+          }}
+        />
+      );
+
   return (
     <div
       ref={containerRef}
-      className="font-projection relative h-dvh w-full bg-black text-bone"
+      className={cn('font-projection relative h-dvh w-full text-bone', upright ? 'flex flex-col bg-night' : 'bg-black')}
       // Real mouse movement only: a touch tap also fires a compatibility mousemove, which would
       // re-show the controls an instant before the tap's own toggle hides them again.
       onPointerMove={(e) => {
@@ -512,6 +546,8 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
         if (!(e.target as HTMLElement).closest('[data-gesture-layer]')) nudgeControls();
       }}
     >
+      {/* The video's frame: the top of an upright phone, the whole screen otherwise. */}
+      <div className={cn('relative w-full bg-black', upright ? 'aspect-video shrink-0' : 'h-full')}>
       <video
         ref={videoRef}
         className="h-full w-full object-contain"
@@ -535,9 +571,12 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
         onMouseClick={togglePlay}
       />
 
-      {player.buffering && !player.error && (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center">
+      {loading && (
+        <div className="pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-2" role="status">
           <div className="h-14 w-14 animate-spin rounded-full border-4 border-bone/20 border-t-brass-hot" />
+          {loadingAt !== null && !session.isLive && (
+            <span className="text-xs font-semibold tabular-nums drop-shadow">Loading {formatClock(loadingAt)}</span>
+          )}
         </div>
       )}
 
@@ -563,20 +602,11 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
         </div>
       )}
 
-      {nextCardTrigger && session.nextEpisodeId && (
-        <NextEpisodeCard
-          autoAdvance={nextCardTrigger === 'ended'}
-          episodeId={session.nextEpisodeId}
-          fallbackImage={session.backdropUrl}
-          onPlay={() => router.replace(`/watch/episode/${session.nextEpisodeId}`)}
-          onDismiss={() => {
-            nextCardDismissedRef.current = true;
-            setNextCardTrigger(null);
-          }}
-        />
-      )}
+      {!upright && nextCard}
 
       <PlayerControls
+        layout={upright ? 'stacked' : sideways ? 'line' : 'full'}
+        loading={loading}
         session={session}
         visible={controlsVisible || !playing}
         playing={playing}
@@ -621,6 +651,19 @@ export function VideoPlayer({ session: initial }: { session: PlaybackSession }) 
           controlsVisible || !playing ? 'opacity-100' : 'opacity-0',
         )}
       />
+      </div>
+
+      {upright && (
+        <>
+          {nextCard}
+          <PhoneDetails
+            session={session}
+            channels={channels}
+            onEpisode={(id) => router.replace(`/watch/episode/${id}`)}
+            onChannel={(id) => router.replace(`/watch/channel/${id}`)}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -110,12 +110,20 @@ function Home() {
 
           {channels && channels.length > 0 && <OnAirStrip channels={channels} />}
 
-          {focus && <FocusRail rail={focus} />}
-          {shelves
-            .filter((rail) => rail !== focus)
-            .map((rail) => (
+          {/* On a phone the big open card would fill the screen: every shelf is a poster row there. */}
+          <div className="hidden md:block">
+            {focus && <FocusRail rail={focus} />}
+            {shelves
+              .filter((rail) => rail !== focus)
+              .map((rail) => (
+                <RailRow key={rail.id} rail={rail} />
+              ))}
+          </div>
+          <div className="md:hidden">
+            {shelves.map((rail) => (
               <RailRow key={rail.id} rail={rail} />
             ))}
+          </div>
         </main>
       )}
 

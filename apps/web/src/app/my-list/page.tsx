@@ -50,8 +50,8 @@ function MyList() {
           <div className="grid place-items-center rounded-2xl bg-night-2 py-24 text-center">
             <div className="flex flex-col items-center gap-3">
               <p className="text-sm text-ash">Nothing saved yet. Use “My list” on any title to keep it here.</p>
-              <Link href="/">
-                <Button>Browse titles</Button>
+              <Link href="/movies">
+                <Button>Browse movies</Button>
               </Link>
             </div>
           </div>

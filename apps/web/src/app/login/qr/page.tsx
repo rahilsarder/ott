@@ -99,7 +99,7 @@ function QrSignIn() {
   }, []);
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-night px-4">
+    <main className="grid min-h-dvh place-items-center bg-night px-4 font-projection text-bone">
       <Panel className="w-full max-w-sm space-y-4 text-center">
         <h1 className="text-lg font-semibold text-bone">Sign in with QR code</h1>
 
@@ -108,7 +108,7 @@ function QrSignIn() {
         {status === 'waiting' && qrDataUrl && (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element -- a generated data: URL, not an optimizable remote asset */}
-            <img src={qrDataUrl} alt="Scan to sign in" className="mx-auto size-56 bg-bone p-2" />
+            <img src={qrDataUrl} alt="Scan to sign in" className="mx-auto size-56 rounded-2xl bg-bone p-2" />
             <p className="text-sm text-ash">Scan with your phone, or open the sign-in link and enter this code:</p>
             <p className="label-mono text-2xl tracking-[0.3em] text-brass-hot">{userCode}</p>
             <p className="text-xs text-ash-dim">Waiting for approval…</p>
