@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type Hls from 'hls.js';
 import type { ErrorData, Level } from 'hls.js';
+import { createRetryBudget } from './retry-budget';
 
 export interface HlsQuality {
   index: number;
@@ -44,7 +45,10 @@ export function useHlsPlayer(videoRef: React.RefObject<HTMLVideoElement | null>,
 
   const hlsRef = useRef<Hls | null>(null);
   const recoveryAttempts = useRef(0);
-  const reauthAttempts = useRef(0);
+  // Spans effect runs: a re-mint changes the manifest URL, which re-runs the effect, so a
+  // per-run counter would never reach its limit on a dead stream. Only real playback or an
+  // explicit reload refills it.
+  const [reauthBudget] = useState(() => createRetryBudget(2));
   // Kept in a ref so the effect never re-runs when the callback identity changes.
   const onTokenExpiredRef = useRef(onTokenExpired);
   onTokenExpiredRef.current = onTokenExpired;
@@ -68,15 +72,13 @@ export function useHlsPlayer(videoRef: React.RefObject<HTMLVideoElement | null>,
 
     let disposed = false;
     recoveryAttempts.current = 0;
-    reauthAttempts.current = 0;
     setReady(false);
     setError(null);
     setBuffering(true);
 
     /** Re-mints the URL and resumes where the viewer was. */
     const reauthenticate = async (): Promise<boolean> => {
-      if (reauthAttempts.current >= 2) return false;
-      reauthAttempts.current += 1;
+      if (!reauthBudget.take()) return false;
 
       const resumeAt = video.currentTime;
       const fresh = await onTokenExpiredRef.current();
@@ -105,7 +107,10 @@ export function useHlsPlayer(videoRef: React.RefObject<HTMLVideoElement | null>,
         setBuffering(false);
       };
       const onWaiting = () => setBuffering(true);
-      const onPlaying = () => setBuffering(false);
+      const onPlaying = () => {
+        setBuffering(false);
+        reauthBudget.reset();
+      };
       const onNativeError = () => {
         void (async () => {
           if (await reauthenticate()) return;
@@ -166,7 +171,7 @@ export function useHlsPlayer(videoRef: React.RefObject<HTMLVideoElement | null>,
         // 401/403 on a manifest means the signed token aged out mid-session.
         if (status === 401 || status === 403) {
           void (async () => {
-            if (!(await reauthenticate())) {
+            if (!(await reauthenticate()) && !disposed) {
               setError('This stream is no longer available.');
             }
           })();
@@ -205,6 +210,7 @@ export function useHlsPlayer(videoRef: React.RefObject<HTMLVideoElement | null>,
       setBuffering(false);
       // A clean resume means earlier trouble is behind us.
       recoveryAttempts.current = 0;
+      reauthBudget.reset();
     };
     video.addEventListener('waiting', onWaiting);
     video.addEventListener('playing', onPlaying);
@@ -216,7 +222,7 @@ export function useHlsPlayer(videoRef: React.RefObject<HTMLVideoElement | null>,
       hlsRef.current?.destroy();
       hlsRef.current = null;
     };
-  }, [manifestUrl, isLive, videoRef, attempt]);
+  }, [manifestUrl, isLive, videoRef, attempt, reauthBudget]);
 
   const setQuality = useCallback((index: number) => {
     if (!hlsRef.current) return;
@@ -224,7 +230,10 @@ export function useHlsPlayer(videoRef: React.RefObject<HTMLVideoElement | null>,
     setCurrentQuality(index);
   }, []);
 
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const reload = useCallback(() => {
+    reauthBudget.reset();
+    setAttempt((n) => n + 1);
+  }, [reauthBudget]);
 
   return { ready, buffering, error, qualities, currentQuality, setQuality, reload };
 }
