@@ -1,12 +1,14 @@
 package com.ott.tv.ui.nav
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +24,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -40,6 +43,7 @@ import androidx.tv.material3.NavigationDrawerItemDefaults
 import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberDrawerState
+import com.ott.tv.R
 import com.ott.tv.ui.browse.BrowseScreen
 import com.ott.tv.ui.home.HomeScreen
 import com.ott.tv.ui.player.PlayerScreen
@@ -146,6 +150,17 @@ private fun NavigationDrawerScope.NavRail(
             .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // Not focusable, so it takes no part in the rail's focus handling. The full logo while
+        // the rail is open; just the play mark while it is collapsed to an icon strip, where
+        // the whole logo would not fit.
+        val railOpen = drawerState.currentValue == DrawerValue.Open
+        Image(
+            painter = painterResource(if (railOpen) R.drawable.ihub_logo else R.drawable.ihub_mark),
+            contentDescription = "iHub",
+            modifier = Modifier
+                .padding(start = 16.dp, bottom = 12.dp)
+                .height(if (railOpen) 36.dp else 28.dp),
+        )
         Destination.entries.forEach { destination ->
             // Keeps Profile visually pinned to the rail's bottom, same as before it
             // was a real destination — everything else about rendering it is now
