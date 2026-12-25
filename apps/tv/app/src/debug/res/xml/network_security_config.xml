@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug-only — this file lives under src/debug/, so Gradle never packages it (or
+  the manifest attribute referencing it, see src/debug/AndroidManifest.xml) into a
+  release build. Android 9+ blocks plain HTTP by default; the local dev API server
+  has no TLS cert and its LAN IP changes with DHCP (see NetworkConfig.kt), so
+  scoping this to specific addresses would just mean re-editing it every time the
+  network reassigns one. A blanket cleartext allowance is fine here specifically
+  because it can never reach a shipped app.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

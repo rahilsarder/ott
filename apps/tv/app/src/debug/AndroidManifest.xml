@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Merged into src/main/AndroidManifest.xml for debug builds only (standard Gradle
+  source-set manifest merging) — adds networkSecurityConfig without ever touching
+  the main manifest, so a release build (no debug source set) can't inherit it.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/network_security_config" />
+</manifest>
