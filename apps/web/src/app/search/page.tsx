@@ -96,7 +96,7 @@ function Search() {
               event.preventDefault();
               remember();
             }}
-            className="glass flex h-14 items-center gap-3 rounded-full pr-2.5 pl-5 focus-within:border-brass"
+            className="glass flex h-14 items-center gap-3 rounded-full pr-2.5 pl-5 focus-within:border-brass!"
           >
             <SearchIcon className="size-5 shrink-0 text-ash" />
             <input

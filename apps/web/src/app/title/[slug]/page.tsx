@@ -304,7 +304,9 @@ function Hero({ title, playHref }: { title: TitleDetail; playHref: string | null
           // creates/destroys the player (so scrolling away genuinely stops
           // playback and audio); this div only needs to exist as a stable
           // home for it to imperatively mount into and clear back out of.
-          <div ref={playerHostRef} />
+          // Out of the flow: until onReady the API's iframe is an ordinary
+          // 640px box, which would otherwise push the title across the row.
+          <div ref={playerHostRef} className="pointer-events-none absolute inset-0" />
         )}
         {(title.posterUrl ?? title.backdropUrl) && (
           <Image

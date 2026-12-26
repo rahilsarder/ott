@@ -5,9 +5,16 @@ import { resumeLabel } from '@/lib/resume-label';
 import { LiveCard, RailCard } from './cards';
 import { SectionHead } from './ui';
 
-/** Fades the trailing edge so a row reads as continuing past the window. */
+/**
+ * Fades the trailing edge so a row reads as continuing past the window.
+ *
+ * A scrolling row also scrolls vertically if its content overflows, and a
+ * focused card grows by 4.5%. The padding holds that growth and the focus ring
+ * (it follows the poster width); the negative margin keeps the spacing as it was.
+ */
 const ROW =
-  'no-scrollbar flex gap-3 overflow-x-auto px-4 py-1 pr-[10%] md:px-12 md:pr-[10%] ' +
+  'no-scrollbar flex gap-3 overflow-x-auto px-4 pr-[10%] md:px-12 md:pr-[10%] ' +
+  'py-[calc(var(--poster-w)*0.035+6px)] -my-[calc(var(--poster-w)*0.035+2px)] ' +
   '[mask-image:linear-gradient(90deg,#000_90%,transparent)]';
 
 /** One shelf of posters, or of channels for a live rail. */
