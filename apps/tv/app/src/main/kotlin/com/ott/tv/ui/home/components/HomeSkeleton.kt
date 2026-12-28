@@ -1,5 +1,6 @@
 package com.ott.tv.ui.home.components
 
+import com.ott.tv.ui.components.CardShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +22,7 @@ import com.ott.tv.ui.theme.Night3
 @Composable
 fun HomeSkeleton(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        Box(modifier = Modifier.fillMaxWidth().height(360.dp).background(Night3))
+        Box(modifier = Modifier.fillMaxWidth().height(340.dp).background(Night3))
         repeat(2) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
@@ -41,7 +42,7 @@ fun HomeSkeleton(modifier: Modifier = Modifier) {
                             modifier = Modifier
                                 .width(150.dp)
                                 .height(225.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(CardShape)
                                 .background(Night3),
                         )
                     }

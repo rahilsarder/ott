@@ -1,5 +1,8 @@
 package com.ott.tv.ui.profiles
 
+import com.ott.tv.ui.theme.Ash
+import com.ott.tv.ui.components.autoFocus
+import com.ott.tv.ui.components.FocusCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,8 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.ott.tv.data.model.Profile
 import com.ott.tv.ui.theme.Bone
@@ -48,12 +49,13 @@ fun ProfilePickerScreen(
 
         when (val current = state) {
             is ProfilePickerUiState.Loading -> Text("Loading profiles…", color = Bone)
-            is ProfilePickerUiState.Error -> Text("Couldn't load profiles.", color = MaterialTheme.colorScheme.error)
+            is ProfilePickerUiState.Error -> Text("Couldn't load profiles. Restart the app to try again.", color = Ash)
             is ProfilePickerUiState.Loaded -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                    current.profiles.forEach { profile ->
+                    current.profiles.forEachIndexed { index, profile ->
                         ProfileTile(
                             profile = profile,
+                            modifier = Modifier.autoFocus(index == 0),
                             // Selecting updates SessionState.profile, which is what
                             // moves the root gate on to the app — no navigation here.
                             onClick = { viewModel.select(profile) },
@@ -66,13 +68,13 @@ fun ProfilePickerScreen(
 }
 
 @Composable
-private fun ProfileTile(profile: Profile, onClick: () -> Unit) {
+private fun ProfileTile(profile: Profile, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(
+        FocusCard(
             onClick = onClick,
-            modifier = Modifier
-                .size(120.dp)
-                .clip(CircleShape),
+            shape = CircleShape,
+            scale = 1.12f,
+            modifier = modifier.size(120.dp),
         ) {
             Column(
                 modifier = Modifier

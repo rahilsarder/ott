@@ -1,5 +1,8 @@
 package com.ott.tv.ui.home.components
 
+import androidx.compose.ui.graphics.Color
+import com.ott.tv.ui.components.CardShape
+import com.ott.tv.ui.theme.BrassHot
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,17 +40,19 @@ private val CardWidth = 150.dp
 fun PosterCard(title: TitleCard, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "posterScale")
+    val scale by animateFloatAsState(if (focused) 1.06f else 1f, label = "posterScale")
 
     Column(modifier = modifier.width(CardWidth).focusZoom(scale)) {
         Surface(
             onClick = onClick,
             interactionSource = interactionSource,
+            shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape = CardShape),
+            scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(4.dp))
-                .border(2.dp, if (focused) Brass else Night3, RoundedCornerShape(4.dp)),
+                .clip(CardShape)
+                .border(2.5.dp, if (focused) BrassHot else Color.Transparent, CardShape),
         ) {
             AsyncImage(
                 model = title.posterUrl,

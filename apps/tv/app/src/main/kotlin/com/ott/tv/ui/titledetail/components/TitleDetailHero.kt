@@ -1,5 +1,8 @@
 package com.ott.tv.ui.titledetail.components
 
+import com.ott.tv.ui.components.FactPill
+import com.ott.tv.ui.components.Pill
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -78,7 +81,7 @@ fun TitleDetailHero(
     // Movies only: a series' detail response carries no stream path.
     val resolution = if (detail.type == "MOVIE") resolutionLabel(detail.streamPath) else null
 
-    Box(modifier = modifier.fillMaxWidth().heightIn(min = 360.dp).background(Night3)) {
+    Box(modifier = modifier.fillMaxWidth().heightIn(min = 320.dp).background(Night3)) {
         AsyncImage(
             model = detail.backdropUrl ?: detail.posterUrl,
             contentDescription = null,
@@ -88,13 +91,18 @@ fun TitleDetailHero(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(Brush.horizontalGradient(listOf(Night, Night.copy(alpha = 0.1f)))),
+                .background(Brush.horizontalGradient(listOf(Night, Night.copy(alpha = 0.6f), Color.Transparent))),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Night)),
         )
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = NavRailContentInset, bottom = 28.dp)
+                .padding(start = NavRailContentInset, top = 24.dp, bottom = 12.dp)
                 .width(520.dp),
         ) {
             if (detail.logoUrl != null) {
@@ -116,14 +124,9 @@ fun TitleDetailHero(
                 )
             }
             if (facts.isNotEmpty() || resolution != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (facts.isNotEmpty()) {
-                        Text(text = facts.joinToString("  ·  "), color = Ash, fontSize = 13.sp)
-                    }
-                    resolution?.let { ResolutionBadge(label = it) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    facts.forEach { FactPill(it) }
+                    resolution?.let { FactPill(it) }
                 }
             }
             if (detail.synopsis.isNotBlank()) {
@@ -131,41 +134,29 @@ fun TitleDetailHero(
                     text = detail.synopsis,
                     color = Ash,
                     fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (detail.isPlayable) {
-                    Button(
+                    Pill(
+                        text = "▶  " + (detail.resume?.label ?: "Play"),
                         onClick = onPlay,
                         modifier = Modifier
                             .focusRequester(playFocusRequester)
                             .onFocusChanged { onPlayFocusChanged(it.isFocused) },
-                    ) { Text(text = detail.resume?.label ?: "Play") }
+                    )
                 }
-                Button(
+                Pill(
+                    text = if (detail.inWatchlist) "✓ In Watchlist" else "+ Watchlist",
                     onClick = onToggleWatchlist,
                     modifier = Modifier
                         .focusRequester(watchlistFocusRequester)
                         .onFocusChanged { onWatchlistFocusChanged(it.isFocused) },
-                ) { Text(text = if (detail.inWatchlist) "✓ In List" else "+ Watchlist") }
+                )
             }
         }
     }
-}
-
-/** A small outlined chip. 4K gets the brass accent; everything else stays quiet. */
-@Composable
-private fun ResolutionBadge(label: String) {
-    val tint = if (label == "4K") Brass else Ash
-    Text(
-        text = label,
-        color = if (label == "4K") Brass else Bone,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .border(1.dp, tint, RoundedCornerShape(3.dp))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-    )
 }

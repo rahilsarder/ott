@@ -29,6 +29,7 @@ import org.junit.Test
 private class FakeApiService(
     var result: () -> List<TitleCard>,
 ) : ApiService {
+    override suspend fun channels(): List<com.ott.tv.data.model.ChannelGroup> = emptyList()
     override suspend fun watchlist(): List<TitleCard> = result()
 
     override suspend fun startDevicePairing(): DeviceStartResponse = TODO("unused")

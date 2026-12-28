@@ -1,5 +1,9 @@
 package com.ott.tv.ui.profiles
 
+import com.ott.tv.ui.components.glass
+import com.ott.tv.ui.components.autoFocus
+import com.ott.tv.ui.components.Pill
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,10 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.ott.tv.data.model.Profile
-import com.ott.tv.ui.nav.NavRailContentInset
 import com.ott.tv.ui.theme.Bone
 import com.ott.tv.ui.theme.Night
 
@@ -38,38 +40,17 @@ fun ProfileScreen(
 ) {
     val profile by viewModel.profile.collectAsState()
 
-    // Single-attempt, not the retry-per-frame pattern: this screen's content
-    // (both buttons) is unconditionally present from the first frame, the same
-    // shape as BrowseScreen's BrowseError/BrowseEmpty, which use the same call.
-    val switchFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { switchFocusRequester.requestFocus() } }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Night)
-            .padding(top = 32.dp, bottom = 16.dp, start = NavRailContentInset),
-    ) {
-        Text(
-            text = "Profile",
-            color = Bone,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(bottom = 32.dp),
-        )
-
-        val current = profile
-        if (current != null) {
-            ProfileSummary(profile = current)
-            Spacer(modifier = Modifier.height(32.dp))
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = viewModel::switchProfile,
-                modifier = Modifier.focusRequester(switchFocusRequester),
-            ) { Text(text = "Switch Profile") }
-            Button(onClick = viewModel::signOut) { Text(text = "Sign Out") }
+    Box(modifier = Modifier.fillMaxSize().background(Night), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            modifier = Modifier.glass().padding(horizontal = 56.dp, vertical = 32.dp),
+        ) {
+            profile?.let { ProfileSummary(profile = it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Pill(text = "Switch profile", onClick = viewModel::switchProfile, modifier = Modifier.autoFocus())
+                Pill(text = "Sign out", onClick = viewModel::signOut)
+            }
         }
     }
 }

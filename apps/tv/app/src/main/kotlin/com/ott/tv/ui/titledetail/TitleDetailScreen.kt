@@ -1,5 +1,9 @@
 package com.ott.tv.ui.titledetail
 
+import com.ott.tv.ui.player.EpisodeCatalog
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
+import com.ott.tv.ui.components.StateMessage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,17 +89,25 @@ fun TitleDetailScreen(
         when (val current = state) {
             is TitleDetailUiState.Loading -> TitleDetailSkeleton()
 
-            is TitleDetailUiState.Error -> TitleDetailError(message = current.message, onRetry = viewModel::load)
+            is TitleDetailUiState.Error -> StateMessage(
+                title = "Couldn't load this title",
+                detail = current.message,
+                action = "Try again",
+                onAction = viewModel::load,
+            )
 
             is TitleDetailUiState.Loaded -> {
                 var selectedSeasonId by remember(current.detail.id) {
                     mutableStateOf(current.detail.seasons.firstOrNull()?.id.orEmpty())
                 }
                 val selectedSeason = current.detail.seasons.firstOrNull { it.id == selectedSeasonId }
+                LaunchedEffect(current.detail.id) {
+                    EpisodeCatalog.remember(current.detail.seasons.flatMap { it.episodes })
+                }
 
                 LazyColumn(
                     state = listState,
-                    verticalArrangement = Arrangement.spacedBy(28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                     contentPadding = PaddingValues(bottom = 32.dp),
                 ) {
                     item(key = "hero") {
@@ -129,16 +141,33 @@ fun TitleDetailScreen(
                             )
                         }
                         item(key = "episodes") {
+                            // The story of whichever episode the remote is on.
+                            var focusedEpisodeId by remember(selectedSeasonId) { mutableStateOf<String?>(null) }
+                            val episodes = selectedSeason?.episodes.orEmpty().distinctBy { it.id }
+                            val story = (episodes.firstOrNull { it.id == focusedEpisodeId } ?: episodes.firstOrNull())?.synopsis
+                            Column {
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 contentPadding = PaddingValues(start = NavRailContentInset, end = 48.dp),
                             ) {
-                                items(
-                                    selectedSeason?.episodes.orEmpty().distinctBy { it.id },
-                                    key = { it.id },
-                                ) { episode ->
-                                    EpisodeCard(episode = episode, onClick = { onWatch("episode", episode.id) })
+                                items(episodes, key = { it.id }) { episode ->
+                                    EpisodeCard(
+                                        episode = episode,
+                                        onClick = { onWatch("episode", episode.id) },
+                                        onFocused = { focusedEpisodeId = episode.id },
+                                    )
                                 }
+                            }
+                            if (!story.isNullOrBlank()) {
+                                Text(
+                                    text = story,
+                                    color = Ash,
+                                    fontSize = 12.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = NavRailContentInset, end = 48.dp, top = 8.dp).widthIn(max = 640.dp),
+                                )
+                            }
                             }
                         }
                     }
@@ -196,27 +225,8 @@ private fun SectionHeading(text: String) {
     Text(
         text = text,
         color = Bone,
-        fontSize = 20.sp,
+        fontSize = 18.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(start = NavRailContentInset, bottom = 10.dp),
     )
-}
-
-/** Same focused-retry pattern as HomeScreen's private HomeError. */
-@Composable
-private fun TitleDetailError(message: String, onRetry: () -> Unit) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-
-    Column(
-        modifier = Modifier.fillMaxSize().padding(48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(text = "Couldn't load this title", color = Bone, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-        Text(text = message, color = Ash, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
-        Button(onClick = onRetry, modifier = Modifier.focusRequester(focusRequester)) {
-            Text(text = "Try again")
-        }
-    }
 }

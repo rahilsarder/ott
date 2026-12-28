@@ -36,8 +36,8 @@ class PlayerViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-    private val kind: String = savedStateHandle.get<String>("kind").orEmpty()
-    private val id: String = savedStateHandle.get<String>("id").orEmpty()
+    val kind: String = savedStateHandle.get<String>("kind").orEmpty()
+    val id: String = savedStateHandle.get<String>("id").orEmpty()
 
     private val _uiState = MutableStateFlow<PlayerUiState>(PlayerUiState.Loading)
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()

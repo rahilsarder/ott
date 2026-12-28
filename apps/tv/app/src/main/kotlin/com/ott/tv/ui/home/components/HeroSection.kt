@@ -1,5 +1,7 @@
 package com.ott.tv.ui.home.components
 
+import com.ott.tv.ui.components.Pill
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +61,7 @@ fun HeroSection(
     // seen live as the wordmark and text rendering cut off above the screen's
     // top edge. Letting the box grow with its own content makes it correct for
     // every title's synopsis length rather than tuned to one example.
-    Box(modifier = modifier.fillMaxWidth().heightIn(min = 360.dp).background(Night3)) {
+    Box(modifier = modifier.fillMaxWidth().heightIn(min = 340.dp).background(Night3)) {
         // matchParentSize, not fillMaxSize: the Box's own height now comes from
         // the text Column below (via heightIn(min=...) above), and a LazyColumn
         // item's incoming height constraint is unbounded — fillMaxSize on a
@@ -74,7 +76,12 @@ fun HeroSection(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(Brush.horizontalGradient(listOf(Night, Night.copy(alpha = 0.1f)))),
+                .background(Brush.horizontalGradient(listOf(Night, Night.copy(alpha = 0.6f), Color.Transparent))),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Night)),
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -106,7 +113,7 @@ fun HeroSection(
                 )
             }
             if (facts.isNotEmpty()) {
-                Text(text = facts.joinToString("  ·  "), color = Ash, fontSize = 13.sp)
+                Text(text = facts.joinToString("  ·  "), color = Bone, fontSize = 13.sp)
             }
             if (title.synopsis.isNotBlank()) {
                 Text(
@@ -118,7 +125,8 @@ fun HeroSection(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
+                Pill(
+                    text = "▶  Play",
                     onClick = onPlay,
                     modifier = (
                         if (playFocusRequester != null) {
@@ -127,8 +135,8 @@ fun HeroSection(
                             Modifier
                         }
                         ).onFocusChanged { onPlayFocusChanged(it.isFocused) },
-                ) { Text(text = "Play") }
-                Button(onClick = onMoreInfo) { Text(text = "More info") }
+                )
+                Pill(text = "More info", onClick = onMoreInfo)
             }
         }
     }

@@ -39,6 +39,7 @@ import org.junit.Test
 private class FakeApiService(
     var sessionResult: () -> PlaybackSession,
 ) : ApiService {
+    override suspend fun channels(): List<com.ott.tv.data.model.ChannelGroup> = emptyList()
     var sessionCallCount = 0
     var reportedProgress = mutableListOf<HeartbeatRequest>()
 

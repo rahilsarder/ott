@@ -33,6 +33,7 @@ import org.junit.Test
 private class FakeApiService(
     var result: (genre: String?, language: String?, sort: String, cursor: String?) -> BrowseResponse,
 ) : ApiService {
+    override suspend fun channels(): List<com.ott.tv.data.model.ChannelGroup> = emptyList()
     val calls = mutableListOf<Triple<String?, String?, String>>()
 
     override suspend fun browse(

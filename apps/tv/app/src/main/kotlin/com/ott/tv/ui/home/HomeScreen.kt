@@ -1,5 +1,6 @@
 package com.ott.tv.ui.home
 
+import com.ott.tv.ui.components.StateMessage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,16 +86,21 @@ fun HomeScreen(
         when (val current = state) {
             is HomeUiState.Loading -> HomeSkeleton()
 
-            is HomeUiState.Error -> HomeError(message = current.message, onRetry = viewModel::load)
+            is HomeUiState.Error -> StateMessage(
+                title = "Couldn't load home",
+                detail = current.message,
+                action = "Try again",
+                onAction = viewModel::load,
+            )
 
             // A profile whose catalogue is empty would otherwise get a black screen
             // and no way to tell it apart from a failure.
             is HomeUiState.Loaded -> if (current.billboard == null && current.rails.isEmpty()) {
-                Text(
-                    text = "Nothing to watch here yet.",
-                    color = Ash,
-                    fontSize = 16.sp,
-                    modifier = Modifier.align(Alignment.Center),
+                StateMessage(
+                    title = "Nothing to watch here yet",
+                    detail = "Films and series appear here once they are published.",
+                    action = "Refresh",
+                    onAction = viewModel::load,
                 )
             } else {
                 // Standard Compose LazyColumn, not androidx.tv's TvLazyColumn —
@@ -102,7 +108,7 @@ fun HomeScreen(
                 // once focus handling landed in core Compose); see RailRow's own note.
                 LazyColumn(
                     state = listState,
-                    verticalArrangement = Arrangement.spacedBy(28.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
                     contentPadding = PaddingValues(bottom = 32.dp),
                 ) {
                     current.billboard?.let { billboard ->
@@ -127,32 +133,10 @@ fun HomeScreen(
                         }
                     }
                     items(current.rails, key = { it.id }) { rail ->
-                        RailRow(rail = rail, onTitleClick = onTitleClick)
+                        RailRow(rail = rail, onTitleClick = onTitleClick, onWatch = onWatch)
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * The retry button explicitly takes focus. The pairing screen shipped without this
- * and its "Try again" button is unreachable by remote — the screen is a dead end.
- */
-@Composable
-private fun HomeError(message: String, onRetry: () -> Unit) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-
-    Column(
-        modifier = Modifier.fillMaxSize().padding(48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(text = "Couldn't load home", color = Bone, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-        Text(text = message, color = Ash, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
-        Button(onClick = onRetry, modifier = Modifier.focusRequester(focusRequester)) {
-            Text(text = "Try again")
         }
     }
 }

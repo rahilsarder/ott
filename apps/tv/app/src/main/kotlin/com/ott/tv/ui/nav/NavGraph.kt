@@ -1,5 +1,10 @@
 package com.ott.tv.ui.nav
 
+import com.ott.tv.R
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,10 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.tv.material3.Text
 import com.ott.tv.ui.pairing.PairingScreen
 import com.ott.tv.ui.profiles.ProfilePickerScreen
-import com.ott.tv.ui.theme.Bone
 import com.ott.tv.ui.theme.Night
 
 /**
@@ -37,6 +40,6 @@ private fun LoadingScreen() {
         modifier = Modifier.fillMaxSize().background(Night),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = "Loading…", color = Bone)
+        Image(painter = painterResource(R.drawable.ihub_logo), contentDescription = "Loading", modifier = Modifier.height(48.dp))
     }
 }

@@ -26,6 +26,7 @@ sealed interface BrowseUiState {
         val nextCursor: String?,
         val isLoadingMore: Boolean = false,
         val isRefreshing: Boolean = false,
+        val total: Int = 0,
     ) : BrowseUiState
     data class Error(val message: String) : BrowseUiState
 }
@@ -110,6 +111,7 @@ class BrowseViewModel @Inject constructor(
                     language = language,
                     sort = sort,
                     nextCursor = response.nextCursor,
+                    total = response.total,
                 )
             } catch (e: ApiException) {
                 BrowseUiState.Error(e.message ?: "Couldn't load titles.")

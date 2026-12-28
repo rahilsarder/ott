@@ -39,6 +39,7 @@ import org.junit.Test
 private class FakeApiService(
     var result: () -> HomeResponse,
 ) : ApiService {
+    override suspend fun channels(): List<com.ott.tv.data.model.ChannelGroup> = emptyList()
     var homeCallCount = 0
 
     override suspend fun home(): HomeResponse {

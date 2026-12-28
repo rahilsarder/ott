@@ -39,6 +39,7 @@ import org.junit.Test
 private class FakeApiService(
     var onReport: suspend (HeartbeatRequest) -> Unit = {},
 ) : ApiService {
+    override suspend fun channels(): List<com.ott.tv.data.model.ChannelGroup> = emptyList()
     val reported = mutableListOf<HeartbeatRequest>()
 
     override suspend fun reportProgress(body: HeartbeatRequest) {

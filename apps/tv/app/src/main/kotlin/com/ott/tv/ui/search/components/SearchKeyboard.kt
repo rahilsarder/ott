@@ -103,7 +103,7 @@ private fun KeyCap(label: String, onClick: () -> Unit, modifier: Modifier = Modi
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Night3,
             contentColor = Bone,
-            focusedContainerColor = Brass,
+            focusedContainerColor = BrassHot,
             focusedContentColor = Night,
             pressedContainerColor = BrassHot,
             pressedContentColor = Night,
@@ -111,7 +111,7 @@ private fun KeyCap(label: String, onClick: () -> Unit, modifier: Modifier = Modi
         // The default 1.1x focus scale is kept deliberately. It clips text only on full-width
         // rows that grow past their container's clip bounds (see MenuRow, which had to turn it
         // off); a small key with centred text grows into its own gap and reads as a lift.
-        modifier = modifier.clip(RoundedCornerShape(4.dp)),
+        modifier = modifier.clip(RoundedCornerShape(12.dp)),
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             // No explicit color: it inherits contentColor, so it stays legible in every state.

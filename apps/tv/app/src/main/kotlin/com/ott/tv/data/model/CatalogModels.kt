@@ -65,6 +65,13 @@ data class Channel(
     val next: Programme? = null,
 )
 
+/** GET /channels answers with channels grouped by category. */
+@Serializable
+data class ChannelGroup(
+    val category: String = "",
+    val channels: List<Channel> = emptyList(),
+)
+
 /**
  * One rail carries exactly one of titles/continueItems/channels, chosen by [kind]
  * ("continue", "trending", "new", "because", "genre", "watchlist", "live").

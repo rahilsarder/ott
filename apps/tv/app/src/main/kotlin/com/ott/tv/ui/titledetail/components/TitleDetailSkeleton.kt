@@ -1,5 +1,6 @@
 package com.ott.tv.ui.titledetail.components
 
+import com.ott.tv.ui.components.CardShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +22,7 @@ import com.ott.tv.ui.theme.Night3
 @Composable
 fun TitleDetailSkeleton(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        Box(modifier = Modifier.fillMaxWidth().height(360.dp).background(Night3))
+        Box(modifier = Modifier.fillMaxWidth().height(320.dp).background(Night3))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
                 modifier = Modifier
@@ -38,9 +39,9 @@ fun TitleDetailSkeleton(modifier: Modifier = Modifier) {
                 repeat(4) {
                     Box(
                         modifier = Modifier
-                            .width(280.dp)
-                            .height(158.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .width(216.dp)
+                            .height(122.dp)
+                            .clip(CardShape)
                             .background(Night3),
                     )
                 }

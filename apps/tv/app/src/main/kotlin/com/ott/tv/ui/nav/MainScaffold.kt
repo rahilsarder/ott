@@ -1,5 +1,6 @@
 package com.ott.tv.ui.nav
 
+import com.ott.tv.ui.live.LiveScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
@@ -10,6 +11,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.SolidColor
+import com.ott.tv.ui.components.PillShape
+import com.ott.tv.ui.components.glass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,7 +54,6 @@ import com.ott.tv.ui.home.HomeScreen
 import com.ott.tv.ui.player.PlayerScreen
 import com.ott.tv.ui.profiles.ProfileScreen
 import com.ott.tv.ui.search.SearchScreen
-import com.ott.tv.ui.stubs.StubScreen
 import com.ott.tv.ui.watchlist.WatchlistScreen
 import com.ott.tv.ui.theme.Bone
 import com.ott.tv.ui.theme.Brass
@@ -96,6 +100,7 @@ fun MainScaffold() {
 
     ModalNavigationDrawer(
         drawerState = drawerState,
+        scrimBrush = SolidColor(Night.copy(alpha = 0.6f)),
         drawerContent = {
             if (!isPlayerRoute) {
                 NavRail(navController = navController, contentFocusRequester = contentFocusRequester, drawerState = drawerState)
@@ -137,8 +142,9 @@ private fun NavigationDrawerScope.NavRail(
     Column(
         modifier = Modifier
             .fillMaxHeight()
-            .background(Night2)
-            .padding(vertical = 24.dp)
+            .padding(10.dp)
+            .glass(RoundedCornerShape(28.dp))
+            .padding(vertical = 14.dp)
             .onKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
                     contentFocusRequester.requestFocus()
@@ -158,7 +164,7 @@ private fun NavigationDrawerScope.NavRail(
             painter = painterResource(if (railOpen) R.drawable.ihub_logo else R.drawable.ihub_mark),
             contentDescription = "iHub",
             modifier = Modifier
-                .padding(start = 16.dp, bottom = 12.dp)
+                .padding(start = 14.dp, bottom = 8.dp)
                 .height(if (railOpen) 36.dp else 28.dp),
         )
         Destination.entries.forEach { destination ->
@@ -197,9 +203,9 @@ private fun NavigationDrawerScope.NavRail(
                     containerColor = Color.Transparent,
                     contentColor = Bone,
                     inactiveContentColor = Bone,
-                    focusedContainerColor = Brass,
+                    focusedContainerColor = BrassHot,
                     focusedContentColor = Night,
-                    selectedContainerColor = Night3,
+                    selectedContainerColor = Color(0x24EDE6DA),
                     selectedContentColor = Bone,
                     focusedSelectedContainerColor = BrassHot,
                     focusedSelectedContentColor = Night,
@@ -208,6 +214,7 @@ private fun NavigationDrawerScope.NavRail(
                     pressedSelectedContainerColor = BrassHot,
                     pressedSelectedContentColor = Night,
                 ),
+                shape = NavigationDrawerItemDefaults.shape(shape = PillShape),
                 leadingContent = {
                     Icon(imageVector = destination.icon, contentDescription = null)
                 },
@@ -240,7 +247,9 @@ private fun AppNavHost(navController: NavHostController, contentFocusRequester: 
                 onWatch = { kind, id -> navController.navigate(watchRoute(kind, id)) },
             )
         }
-        composable(Destination.Live.route) { StubScreen(title = "Live") }
+        composable(Destination.Live.route) {
+            LiveScreen(onWatch = { id -> navController.navigate(watchRoute("channel", id)) })
+        }
         composable(Destination.Movies.route) {
             BrowseScreen(lockedType = "MOVIE", screenTitle = "Movies", onTitleClick = { slug -> navController.navigate(titleRoute(slug)) })
         }
@@ -251,7 +260,10 @@ private fun AppNavHost(navController: NavHostController, contentFocusRequester: 
             SearchScreen(onTitleClick = { slug -> navController.navigate(titleRoute(slug)) })
         }
         composable(Destination.Watchlist.route) {
-            WatchlistScreen(onTitleClick = { slug -> navController.navigate(titleRoute(slug)) })
+            WatchlistScreen(
+                onTitleClick = { slug -> navController.navigate(titleRoute(slug)) },
+                onBrowse = { navController.navigate(Destination.Movies.route) { popUpTo(Destination.Home.route) } },
+            )
         }
         composable(Destination.Profile.route) {
             ProfileScreen()

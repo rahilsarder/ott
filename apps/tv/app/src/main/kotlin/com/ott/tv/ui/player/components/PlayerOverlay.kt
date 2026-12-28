@@ -1,5 +1,17 @@
 package com.ott.tv.ui.player.components
 
+import androidx.tv.material3.IconButtonDefaults
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import com.ott.tv.ui.theme.BrassHot
+import com.ott.tv.ui.theme.Night
+import com.ott.tv.ui.components.Pill
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +24,6 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,8 +51,6 @@ import com.ott.tv.ui.player.PLAYBACK_SPEEDS
 import com.ott.tv.ui.player.speedLabel
 import com.ott.tv.data.model.PlaybackSession
 import com.ott.tv.data.model.PlaybackTrack
-import com.ott.tv.ui.components.MenuRow
-import com.ott.tv.ui.components.NavigableMenu
 import com.ott.tv.ui.theme.Ash
 import com.ott.tv.ui.theme.Bone
 
@@ -79,9 +88,12 @@ fun PlayerOverlay(
     selectedSubtitleIndex: Int?,
     playbackSpeed: Float,
     openMenu: PlayerMenu?,
+    subtitleDelayMs: Long,
+    onNudgeSubtitle: (Long) -> Unit,
     playPauseFocusRequester: FocusRequester,
     onMenuChange: (PlayerMenu?) -> Unit,
     onPlayPause: () -> Unit,
+    onOpenChannels: () -> Unit,
     onSkipBack: () -> Unit,
     onSkipForward: () -> Unit,
     onSelectSubtitle: (Int?) -> Unit,
@@ -108,8 +120,10 @@ fun PlayerOverlay(
     val skipForwardFocusRequester = remember { FocusRequester() }
     val subtitlesFocusRequester = remember { FocusRequester() }
     val speedFocusRequester = remember { FocusRequester() }
-    val buttonRequesters = remember(hasSubtitles) {
-        buildList {
+    val channelsFocusRequester = remember { FocusRequester() }
+    val live = session.isLive
+    val buttonRequesters = remember(hasSubtitles, live) {
+        if (live) listOf(playPauseFocusRequester, channelsFocusRequester) else buildList {
             add(skipBackFocusRequester)
             add(playPauseFocusRequester)
             add(skipForwardFocusRequester)
@@ -120,45 +134,37 @@ fun PlayerOverlay(
     // Kept in sync by each button's onFocusChanged below, so it reflects focus however it
     // actually arrived (initial auto-focus, a remote press, anything) rather than only what this
     // Row itself has driven.
-    var focusedButtonIndex by remember { mutableStateOf(1) }
+    var focusedButtonIndex by remember { mutableStateOf(if (live) 0 else 1) }
+
+    var timelineHasFocus by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.padding(48.dp)) {
-            Text(text = session.title, color = Bone, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            session.subtitle?.let { Text(text = it, color = Ash, fontSize = 14.sp) }
+        // Short shades behind the title and the controls only; the middle of the picture stays clear.
+        Box(
+            modifier = Modifier.fillMaxWidth().height(96.dp).align(Alignment.TopStart)
+                .background(Brush.verticalGradient(listOf(Night.copy(alpha = 0.75f), Color.Transparent))),
+        )
+        Box(
+            modifier = Modifier.fillMaxWidth().height(110.dp).align(Alignment.BottomStart)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Night.copy(alpha = 0.85f)))),
+        )
+
+        Column(modifier = Modifier.padding(horizontal = 32.dp, vertical = 24.dp)) {
+            Text(text = session.title, color = Bone, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            session.subtitle?.let { Text(text = it, color = Ash, fontSize = 12.sp) }
         }
 
-        Column(
-            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(48.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Timeline(
-                positionMs = positionMs,
-                durationMs = durationMs,
-                scrubTargetMs = scrubTargetMs,
-                seekable = seekable,
-                focusRequester = timelineFocusRequester,
-                onFocusChanged = onTimelineFocusChanged,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(text = formatTimestamp(scrubTargetMs ?: positionMs), color = Ash, fontSize = 12.sp)
-                Text(
-                    text = if (session.isLive) "LIVE" else formatTimestamp(durationMs),
-                    color = Ash,
-                    fontSize = 12.sp,
-                )
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        // Everything on one line: transport, the timeline between its two times, then the settings.
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 32.dp, end = 32.dp, bottom = 18.dp)
+                .onPreviewKeyEvent { event ->
+                    // Left/Right on the timeline scrub; PlayerScreen handles that.
+                    if (event.type != KeyEventType.KeyDown || timelineHasFocus) return@onPreviewKeyEvent false
                     val delta = when (event.key) {
                         Key.DirectionLeft -> -1
                         Key.DirectionRight -> 1
@@ -176,125 +182,117 @@ fun PlayerOverlay(
                         true
                     } ?: false
                 },
-            ) {
-                IconButton(
+        ) {
+            val playPause: @Composable () -> Unit = {
+                TransportButton(
+                    icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    description = if (isPlaying) "Pause" else "Play",
+                    onClick = onPlayPause,
+                    modifier = Modifier
+                        .focusRequester(playPauseFocusRequester)
+                        .onFocusChanged { if (it.isFocused) focusedButtonIndex = if (live) 0 else 1 },
+                )
+            }
+
+            if (live) {
+                playPause()
+                Text(text = "● Live", color = BrassHot, fontSize = 13.sp)
+                Spacer(modifier = Modifier.weight(1f))
+                Text(text = "▼ for channels", color = Ash, fontSize = 12.sp)
+                Pill(
+                    text = "Channels",
+                    onClick = onOpenChannels,
+                    padding = SmallPill,
+                    modifier = Modifier
+                        .focusRequester(channelsFocusRequester)
+                        .onFocusChanged { if (it.isFocused) focusedButtonIndex = 1 },
+                )
+            } else {
+                TransportButton(
+                    icon = Icons.Filled.Replay10,
+                    description = "Skip back 10 seconds",
                     onClick = onSkipBack,
                     modifier = Modifier
                         .focusRequester(skipBackFocusRequester)
                         .onFocusChanged { if (it.isFocused) focusedButtonIndex = 0 },
-                ) {
-                    Icon(imageVector = Icons.Filled.Replay10, contentDescription = "Skip back 10 seconds")
-                }
-                IconButton(
-                    onClick = onPlayPause,
-                    modifier = Modifier
-                        .focusRequester(playPauseFocusRequester)
-                        .onFocusChanged { if (it.isFocused) focusedButtonIndex = 1 },
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                    )
-                }
-                IconButton(
+                )
+                playPause()
+                TransportButton(
+                    icon = Icons.Filled.Forward10,
+                    description = "Skip forward 10 seconds",
                     onClick = onSkipForward,
                     modifier = Modifier
                         .focusRequester(skipForwardFocusRequester)
                         .onFocusChanged { if (it.isFocused) focusedButtonIndex = 2 },
-                ) {
-                    Icon(imageVector = Icons.Filled.Forward10, contentDescription = "Skip forward 10 seconds")
-                }
+                )
+                Text(text = formatTimestamp(positionMs), color = Bone, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                Timeline(
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    scrubTargetMs = scrubTargetMs,
+                    seekable = seekable,
+                    focusRequester = timelineFocusRequester,
+                    onFocusChanged = {
+                        timelineHasFocus = it
+                        onTimelineFocusChanged(it)
+                    },
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                )
+                Text(text = formatTimestamp(durationMs), color = Bone, fontSize = 12.sp, modifier = Modifier.padding(end = 4.dp))
                 if (hasSubtitles) {
-                    IconButton(
+                    Pill(
+                        text = "CC  " + (selectedSubtitleIndex?.let { subtitleTracks.getOrNull(it)?.label } ?: "Off"),
                         onClick = { onMenuChange(PlayerMenu.Subtitles) },
+                        padding = SmallPill,
                         modifier = Modifier
+                            .semantics { contentDescription = "Subtitles" }
                             .focusRequester(subtitlesFocusRequester)
                             .onFocusChanged { if (it.isFocused) focusedButtonIndex = 3 },
-                    ) {
-                        Icon(imageVector = Icons.Filled.Subtitles, contentDescription = "Subtitles")
-                    }
+                    )
                 }
-                IconButton(
+                Pill(
+                    text = speedLabel(playbackSpeed),
                     onClick = { onMenuChange(PlayerMenu.Speed) },
+                    padding = SmallPill,
                     modifier = Modifier
                         .semantics { contentDescription = "Playback speed, ${speedLabel(playbackSpeed)}" }
                         .focusRequester(speedFocusRequester)
                         .onFocusChanged { if (it.isFocused) focusedButtonIndex = buttonRequesters.lastIndex },
-                ) {
-                    Text(text = speedLabel(playbackSpeed), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
+                )
             }
         }
 
-        if (openMenu == PlayerMenu.Subtitles) {
-            SubtitleMenu(
+        if (openMenu != null) {
+            SettingsPanel(
+                openedFrom = openMenu,
                 tracks = subtitleTracks,
-                selectedIndex = selectedSubtitleIndex,
-                onSelect = { index ->
-                    onSelectSubtitle(index)
-                    onMenuChange(null)
-                },
+                selectedSubtitle = selectedSubtitleIndex,
+                subtitleDelayMs = subtitleDelayMs,
+                speed = playbackSpeed,
+                onSelectSubtitle = onSelectSubtitle,
+                onNudgeSubtitle = onNudgeSubtitle,
+                onSelectSpeed = onSelectSpeed,
                 onDismiss = { onMenuChange(null) },
             )
         }
-
-        if (openMenu == PlayerMenu.Speed) {
-            SpeedMenu(
-                selectedSpeed = playbackSpeed,
-                onSelect = { speed ->
-                    onSelectSpeed(speed)
-                    onMenuChange(null)
-                },
-                onDismiss = { onMenuChange(null) },
-            )
-        }
-
     }
 }
 
+private val SmallPill = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+
+/** A round transport control with no backing until it has focus. */
 @Composable
-fun SubtitleMenu(
-    tracks: List<PlaybackTrack>,
-    selectedIndex: Int?,
-    onSelect: (Int?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    // "Off" is virtual index 0, tracks are 1..n.
-    val selectedRowIndex = (selectedIndex?.plus(1)) ?: 0
-    NavigableMenu(rowCount = tracks.size + 1, selectedRowIndex = selectedRowIndex, onDismiss = onDismiss) { requesterFor ->
-        MenuRow(
-            label = "Off",
-            selected = selectedIndex == null,
-            onClick = { onSelect(null) },
-            modifier = requesterFor(0),
-        )
-        tracks.forEachIndexed { index, track ->
-            MenuRow(
-                label = track.label,
-                selected = selectedIndex == index,
-                onClick = { onSelect(index) },
-                modifier = requesterFor(index + 1),
-            )
-        }
+private fun TransportButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = Bone,
+            focusedContainerColor = Bone,
+            focusedContentColor = Night,
+        ),
+        modifier = modifier.size(36.dp),
+    ) {
+        Icon(imageVector = icon, contentDescription = description, modifier = Modifier.size(22.dp))
     }
 }
-
-@Composable
-fun SpeedMenu(
-    selectedSpeed: Float,
-    onSelect: (Float) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val selectedRowIndex = PLAYBACK_SPEEDS.indexOfFirst { it.second == selectedSpeed }.coerceAtLeast(0)
-    NavigableMenu(rowCount = PLAYBACK_SPEEDS.size, selectedRowIndex = selectedRowIndex, onDismiss = onDismiss) { requesterFor ->
-        PLAYBACK_SPEEDS.forEachIndexed { index, (label, speed) ->
-            MenuRow(
-                label = label,
-                selected = selectedSpeed == speed,
-                onClick = { onSelect(speed) },
-                modifier = requesterFor(index),
-            )
-        }
-    }
-}
-

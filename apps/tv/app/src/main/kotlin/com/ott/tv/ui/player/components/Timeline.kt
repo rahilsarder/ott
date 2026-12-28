@@ -1,5 +1,6 @@
 package com.ott.tv.ui.player.components
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -86,7 +87,7 @@ fun Timeline(
                 .fillMaxWidth()
                 .height(trackHeight)
                 .clip(RoundedCornerShape(trackHeight / 2))
-                .background(Night3),
+                .background(Color(0x38EDE6DA)),
         ) {
             if (scrubTargetMs != null) {
                 val from = minOf(playedFraction, shownFraction)

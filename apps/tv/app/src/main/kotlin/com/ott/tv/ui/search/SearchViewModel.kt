@@ -53,6 +53,9 @@ class SearchViewModel @Inject constructor(
 
     private var searchJob: Job? = null
 
+    /** A whole query at once: picking a recent search. */
+    fun setText(text: String) = setQuery(text)
+
     fun append(char: Char) = setQuery(_query.value + char)
 
     /** Refused on an empty query so a stray press cannot produce a leading space. */

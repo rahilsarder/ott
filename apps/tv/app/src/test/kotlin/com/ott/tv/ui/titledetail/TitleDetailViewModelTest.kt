@@ -41,6 +41,7 @@ private class FakeApiService(
     var browseResult: () -> Paginated<TitleCard> = { Paginated(emptyList(), 1, 12, 0, 0) },
     var watchlistShouldFail: Boolean = false,
 ) : ApiService {
+    override suspend fun channels(): List<com.ott.tv.data.model.ChannelGroup> = emptyList()
     var addedTitleIds = mutableListOf<String>()
     var removedTitleIds = mutableListOf<String>()
 

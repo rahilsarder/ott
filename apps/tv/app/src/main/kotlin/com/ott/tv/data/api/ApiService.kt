@@ -1,5 +1,6 @@
 package com.ott.tv.data.api
 
+import com.ott.tv.data.model.ChannelGroup
 import com.ott.tv.data.model.AuthResponse
 import com.ott.tv.data.model.AuthUser
 import com.ott.tv.data.model.BrowseResponse
@@ -45,6 +46,9 @@ interface ApiService {
 
     @POST("profiles/{id}/select")
     suspend fun selectProfile(@Path("id") id: String): AuthResponse
+
+    @GET("channels")
+    suspend fun channels(): List<ChannelGroup>
 
     @GET("home")
     suspend fun home(): HomeResponse

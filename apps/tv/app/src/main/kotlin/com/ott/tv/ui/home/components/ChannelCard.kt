@@ -1,5 +1,8 @@
 package com.ott.tv.ui.home.components
 
+import androidx.compose.ui.graphics.Color
+import com.ott.tv.ui.components.CardShape
+import com.ott.tv.ui.theme.BrassHot
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,17 +42,19 @@ private val CardWidth = 180.dp
 fun ChannelCard(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "channelScale")
+    val scale by animateFloatAsState(if (focused) 1.06f else 1f, label = "channelScale")
 
     Column(modifier = modifier.width(CardWidth).focusZoom(scale)) {
         Surface(
             onClick = onClick,
             interactionSource = interactionSource,
+            shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape = CardShape),
+            scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(4.dp))
-                .border(2.dp, if (focused) Brass else Night3, RoundedCornerShape(4.dp)),
+                .clip(CardShape)
+                .border(2.5.dp, if (focused) BrassHot else Color.Transparent, CardShape),
         ) {
             Box(modifier = Modifier.fillMaxSize().background(Night3), contentAlignment = Alignment.Center) {
                 if (channel.logoUrl != null) {

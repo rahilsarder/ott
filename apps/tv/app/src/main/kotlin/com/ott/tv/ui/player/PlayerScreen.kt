@@ -1,5 +1,13 @@
 package com.ott.tv.ui.player
 
+import com.ott.tv.ui.player.components.formatTimestamp
+import com.ott.tv.ui.player.components.LoadingSpinner
+import com.ott.tv.ui.components.autoFocus
+import com.ott.tv.ui.components.Pill
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import com.ott.tv.ui.player.components.ChannelStrip
+import java.util.concurrent.atomic.AtomicLong
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -57,7 +65,8 @@ fun PlayerScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val subtitleDelayUs = remember { AtomicLong(0) }
+    val player = remember { ExoPlayer.Builder(context, SubtitleDelayRenderersFactory(context, subtitleDelayUs)).build() }
 
     // Reads the player directly rather than the polled position/duration state below, so it is
     // exact at the moment it runs — including from onDispose, just before release().
@@ -137,6 +146,16 @@ fun PlayerScreen(
         }
     }
 
+    // Buffering: at the start, after a jump and on a stall. `jumpedToMs` names where a jump went.
+    var buffering by remember { mutableStateOf(false) }
+    var jumpedToMs by remember { mutableStateOf<Long?>(null) }
+    var showSpinner by remember { mutableStateOf(false) }
+    LaunchedEffect(buffering) {
+        // A short skip inside what is already downloaded should not flash a spinner.
+        if (buffering) delay(300)
+        showSpinner = buffering
+    }
+
     // Player listener, added once for the player's lifetime.
     //
     // It used to also advance to the next episode on STATE_ENDED. That is deliberately gone:
@@ -146,6 +165,19 @@ fun PlayerScreen(
     DisposableEffect(player) {
         var reportedStart = false
         val listener = object : Player.Listener {
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) jumpedToMs = newPosition.positionMs
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                buffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) jumpedToMs = null
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 viewModel.onPlayerError(error.message ?: "Playback error")
             }
@@ -187,12 +219,22 @@ fun PlayerScreen(
         player.trackSelectionParameters = params
     }
 
+    var subtitleDelayMs by remember(loadedSession?.id) { mutableStateOf(0L) }
+    LaunchedEffect(subtitleDelayMs, loadedSession?.id) {
+        val us = subtitleDelayMs * 1000
+        if (subtitleDelayUs.getAndSet(us) != us && player.playbackState != Player.STATE_IDLE) {
+            // Lines already passed are thrown away; seeking in place loads them again.
+            player.seekTo(player.currentPosition)
+        }
+    }
+
     val playPauseFocusRequester = remember { FocusRequester() }
     LaunchedEffect(loadedSession != null) {
         if (loadedSession != null) runCatching { playPauseFocusRequester.requestFocus() }
     }
 
     var openMenu by remember { mutableStateOf<PlayerMenu?>(null) }
+    var channelsOpen by remember { mutableStateOf(false) }
     var nextEpisodeFocused by remember { mutableStateOf(false) }
 
     // Scrubbing the timeline. `scrub` is a pending move the viewer is still choosing; the video
@@ -233,12 +275,12 @@ fun PlayerScreen(
     // toggle play/pause, matching the standard TV-player convention (Netflix, YouTube TV).
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableStateOf(0) }
-    LaunchedEffect(interactionTick, openMenu) {
+    LaunchedEffect(interactionTick, openMenu, channelsOpen) {
         controlsVisible = true
         // Pinned open while a menu is up: the menus render inside the overlay, so letting the
         // timer run would fade out the very list the viewer is reading. Closing the menu
         // re-runs this effect, which restarts the 4s countdown from that moment.
-        if (openMenu != null) return@LaunchedEffect
+        if (openMenu != null || channelsOpen) return@LaunchedEffect
         delay(4_000)
         controlsVisible = false
     }
@@ -274,6 +316,11 @@ fun PlayerScreen(
                     if (scrub == null) return@onPreviewKeyEvent false
                     cancelScrub()
                     interactionTick++
+                    return@onPreviewKeyEvent true
+                }
+                // On a live channel, Down brings up the other channels.
+                if (event.key == Key.DirectionDown && loadedSession?.isLive == true) {
+                    channelsOpen = true
                     return@onPreviewKeyEvent true
                 }
                 // Left/Right scrub the timeline — including while the controls are hidden, where
@@ -352,12 +399,38 @@ fun PlayerScreen(
                     this.player = player
                 }
             },
+            // Subtitle lines move up out of the way while the controls are showing.
+            update = { it.subtitleView?.setBottomPaddingFraction(if (controlsVisible) 0.14f else 0.08f) },
             modifier = Modifier.fillMaxSize(),
         )
 
+        if (showSpinner && state is PlayerUiState.Loaded) {
+            val jump = jumpedToMs?.takeIf { loadedSession?.isLive == false }
+            LoadingSpinner(
+                label = jump?.let { "Loading ${formatTimestamp(it)}" } ?: "Loading",
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+
         when (val current = state) {
             is PlayerUiState.Loading -> PlayerLoading()
-            is PlayerUiState.Error -> PlayerError(message = current.message, onRetry = viewModel::load)
+            is PlayerUiState.Error -> {
+                PlayerError(
+                    message = current.message,
+                    onRetry = viewModel::load,
+                    onChannels = if (viewModel.kind == "channel") ({ channelsOpen = true }) else null,
+                )
+                if (channelsOpen) {
+                    ChannelStrip(
+                        currentChannelId = viewModel.id,
+                        onSelect = { id ->
+                            channelsOpen = false
+                            onWatch("channel", id)
+                        },
+                        onDismiss = { channelsOpen = false },
+                    )
+                }
+            }
             is PlayerUiState.Loaded -> {
                 val showNextEpisode = viewModel.shouldShowNextEpisodePrompt(
                     (positionMs / 1000).toInt(),
@@ -381,8 +454,11 @@ fun PlayerScreen(
                     selectedSubtitleIndex = selectedSubtitleIndex,
                     playbackSpeed = playbackSpeed,
                     openMenu = openMenu,
+                    subtitleDelayMs = subtitleDelayMs,
+                    onNudgeSubtitle = { subtitleDelayMs = nudgeSubtitleDelay(subtitleDelayMs, it) },
                     playPauseFocusRequester = playPauseFocusRequester,
                     onMenuChange = { openMenu = it },
+                    onOpenChannels = { channelsOpen = true },
                     onPlayPause = { if (player.isPlaying) player.pause() else player.play() },
                     onSkipBack = { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) },
                     onSkipForward = { player.seekTo(player.currentPosition + 10_000) },
@@ -398,14 +474,28 @@ fun PlayerScreen(
                     modifier = Modifier.alpha(if (controlsVisible) 1f else 0f),
                 )
 
+                if (channelsOpen) {
+                    ChannelStrip(
+                        currentChannelId = current.session.id,
+                        onSelect = { id ->
+                            channelsOpen = false
+                            onWatch("channel", id)
+                        },
+                        onDismiss = { channelsOpen = false },
+                    )
+                }
+
                 // Sibling of the overlay rather than a child of it, and so deliberately outside
                 // that alpha: the prompt has to stay on screen once the controls fade, which is
                 // the state the viewer is actually in while watching.
                 if (showNextEpisode) {
+                    val next = EpisodeCatalog.find(current.session.nextEpisodeId)
                     NextEpisodePrompt(
+                        stillUrl = next?.stillUrl ?: current.session.backdropUrl,
+                        episodeName = next?.let { "${it.number}. ${it.name}" },
                         onPlay = { current.session.nextEpisodeId?.let { onWatch("episode", it) } },
                         onFocusChanged = { nextEpisodeFocused = it },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(48.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 66.dp),
                     )
                 }
 
@@ -433,21 +523,19 @@ fun PlayerScreen(
 @Composable
 private fun PlayerLoading() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text = "Loading…", color = Bone, fontSize = 16.sp)
+        LoadingSpinner(label = "Loading")
     }
 }
 
 @Composable
-private fun PlayerError(message: String, onRetry: () -> Unit) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
-
-    Box(modifier = Modifier.fillMaxSize().padding(48.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = "Couldn't play this", color = Bone, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            Text(text = message, color = Ash, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
-            Button(onClick = onRetry, modifier = Modifier.focusRequester(focusRequester)) {
-                Text(text = "Try again")
+private fun PlayerError(message: String, onRetry: () -> Unit, onChannels: (() -> Unit)?) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(text = "Couldn't play this", color = Bone, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = message, color = Ash, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Pill(text = "Try again", onClick = onRetry, modifier = Modifier.autoFocus())
+                onChannels?.let { Pill(text = "Other channels", onClick = it) }
             }
         }
     }

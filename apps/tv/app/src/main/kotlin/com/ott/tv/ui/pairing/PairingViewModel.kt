@@ -21,7 +21,7 @@ import kotlinx.serialization.json.Json
 
 sealed interface PairingUiState {
     data object Loading : PairingUiState
-    data class Waiting(val qrBitmap: Bitmap, val userCode: String) : PairingUiState
+    data class Waiting(val qrBitmap: Bitmap, val userCode: String, val url: String = "") : PairingUiState
     data object Denied : PairingUiState
     data object Expired : PairingUiState
     data object Error : PairingUiState
@@ -51,7 +51,7 @@ class PairingViewModel @Inject constructor(
             try {
                 val started = safeCall(json) { api.startDevicePairing() }
                 val qrBitmap = generateQrBitmap(started.verificationUrlComplete, sizePx = 512)
-                _uiState.value = PairingUiState.Waiting(qrBitmap, started.userCode)
+                _uiState.value = PairingUiState.Waiting(qrBitmap, started.userCode, started.verificationUrl)
 
                 while (isActive) {
                     delay(started.interval * 1000L)

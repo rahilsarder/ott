@@ -1,5 +1,7 @@
 package com.ott.tv.ui.browse.components
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -40,6 +42,8 @@ fun BrowseGrid(
     firstItemFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
+    contentPadding: PaddingValues = PaddingValues(start = NavRailContentInset, end = 48.dp, top = 8.dp, bottom = 48.dp),
+    header: LazyGridScope.() -> Unit = {},
 ) {
     // Driven off what the grid has actually laid out, never off which item has focus: a stalled
     // focus index silently stops paging forever, whereas layoutInfo always reflects reality.
@@ -59,11 +63,12 @@ fun BrowseGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         state = gridState,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
-        contentPadding = PaddingValues(start = NavRailContentInset, end = 48.dp, top = 8.dp, bottom = 48.dp),
+        contentPadding = contentPadding,
         modifier = modifier,
     ) {
+        header()
         itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
             PosterCard(
                 title = item,
@@ -71,7 +76,9 @@ fun BrowseGrid(
                 // Only item 0 carries a requester, for the screen's initial focus. It is the one
                 // index guaranteed composed at first load; deeper indices are not (see the
                 // composable's own doc comment above).
-                modifier = if (index == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier,
+                modifier = Modifier.fillMaxWidth().then(
+                    if (index == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier,
+                ),
             )
         }
     }
